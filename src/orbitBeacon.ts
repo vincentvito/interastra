@@ -89,7 +89,11 @@ export function orbitBeacon(hull:T.Group,hitsGlass:(ray:T.Raycaster)=>boolean){
     const other=lunar?link:moon
     if(!other.hidden)other.hidden=true
     const left=T.MathUtils.clamp(x,86,innerWidth-86)
-    button.style.transform='translate3d('+Math.round(left)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
+    // Leave room for the exterior readout when the bearing crosses
+    // the top right. Keep both game buttons reachable after camera drags.
+    const floor=innerWidth<=700||innerHeight<=540?148:186
+    const top=!seat&&left>innerWidth-400?Math.max(y,Math.min(floor,innerHeight-25)):y
+    button.style.transform='translate3d('+Math.round(left)+'px,'+Math.round(top)+'px,0) translate(-50%,-50%)'
     if(button.hidden)button.hidden=false
   }
   function dispose(){hide();menu.close();link.remove();moon.remove();menu.remove()}

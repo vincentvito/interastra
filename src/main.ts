@@ -16,6 +16,8 @@ import {discard,type Exit} from './wormholes/stage.ts'
 import {checkpoint,resumeFrame} from './wormholes/resume.ts'
 import {journeyKey} from './universe/session.ts'
 import {boarding} from './boarding.ts'
+import {driveState} from './driveState.ts'
+import {exteriorReadout} from './exteriorReadout.ts'
 import {seatResponse} from './seat.ts'
 import {earthriseApproach,lunarStage} from './navigation.ts'
 import {departureCourse,lastLook} from './departure.ts'
@@ -402,6 +404,7 @@ function message(s:string,ms=2800){
 }
 function endDrag(){drag=null;settings.takeover=0;canvas.style.cursor='grab'}
 let thrusting=false
+const driveInput=new V()
 function releaseDrive(){
   if(!thrusting)return
   thrusting=false
@@ -575,6 +578,7 @@ const controls=orbitMenu({
     }
   }:undefined
 })
+const readout=exteriorReadout(controls.tools)
 function syncView(){
   enter.hidden=started
   controls.update(started,v.inside)
@@ -803,6 +807,7 @@ window.addEventListener('keydown',e=>{
   const k=e.code
   if(portal.active&&k==='Escape'){portal.end('Wormhole closed');return}
   if(k==='KeyN'){e.preventDefault();openMap();return}
+  if(k==='KeyH'){settings.hidden=!settings.hidden;sessionTag.hidden=active.solar||settings.hidden;notice.textContent='';return}
   if(k==='Escape'&&settings.firstFlight){dismissIntro();return}
   if(!started&&k==='Slash'){e.preventDefault();showDialog('help');return}
   if(!started){if(k==='Enter'||k==='Space'||k==='KeyC'){e.preventDefault();toggle(true)}return}
@@ -815,7 +820,6 @@ window.addEventListener('keydown',e=>{
     if(free){returning=undefined;message('Look around  ·  Arrow keys  ·  F to finish')}
     else{centerView();message(f.trip?'':'Arrows steer')}
   }
-  if(k==='KeyH'){settings.hidden=!settings.hidden;sessionTag.hidden=active.solar||settings.hidden;notice.textContent=''}
   if(k==='KeyR'||k==='Escape'){
     recenter()
   }
@@ -954,6 +958,7 @@ function tick(now:number,restoring=false){
     if(g.attitude.angleTo(alignGate)<.001)alignGate=undefined
   }
   const thrust=f.trip?new V():keys.translation(portal.holding)
+  driveInput.copy(thrust)
   if(thrust.lengthSq())thrusting=true
   else releaseDrive()
   if(thrust.lengthSq()&&(f.anchor||f.stopping))manual()
@@ -1077,6 +1082,9 @@ function frame(now:number){
   settings.earthrise=duringEarthrise()?(timer.travelVerified?'verified':'orbit'):undefined
   g.cabin.update(settings,now,g.attitude)
   const planning=nav.isOpen()
+  const engines=driveState(f,driveInput,keys.boost,settings.setting,seat.load)
+  readout(f,engines,now,!v.inside&&!g.cut.active&&!settings.hidden&&!planning&&!dialog.isOpen()&&
+    !controls.menu.open&&!g.beacon.menu.open&&!portal.locked,!motion)
   g.display.frame(now,document.hidden||g.cut.active||planning||dialog.isOpen(),g.loadClass)
   if(!planning||g.cut.active||now-lastScene>=32){
     lastScene=now
@@ -1087,7 +1095,7 @@ function frame(now:number){
     const rotation=place&&!settings.earthrise&&!settings.hidden&&!planning&&!dialog.isOpen()&&!controls.menu.open&&
       !document.querySelector('#library[open]')&&orbitAim()?.rotation
     const link=portal.draw(!settings.hidden&&!planning&&!dialog.isOpen()&&!controls.menu.open,motion,thrusting)
-    g.draw(settings.lights,drive,seat,d,motion,place&&rotation?{place,rotation}:undefined,link)
+    g.draw(settings.lights,engines,seat,d,motion,place&&rotation?{place,rotation}:undefined,link)
   }
   nav.draw(now,seatedOnce)
   if(!ready){

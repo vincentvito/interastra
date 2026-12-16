@@ -50,7 +50,6 @@ export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2Renderin
   radianceInputs.bounceAir.value=1
   radianceInputs.serviceLight.value=0
   const sky=await backdrop
-  const engine={t:0,velocity:new T.Vector3(0,0,-rate*(radius+altitude)),trip:null}
   const light=new T.Vector3().setFromSphericalCoords(1,Math.PI/2+.329,.764)
   light.x*=-1;light.z*=-1
   const axis=new T.Vector3(1,0,0)
@@ -80,8 +79,7 @@ export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2Renderin
   function draw(dt:number){
     if(!paused)time+=dt
     const phase=time*rate
-    engine.t=time
-    motors.update(engine,.045,dt)
+    motors.update(time,.52,false,dt)
     sunDirection.copy(light).applyAxisAngle(axis,phase)
     sun.position.copy(sunDirection).multiplyScalar(49)
     radianceInputs.bounceSource.value.copy(sunDirection)

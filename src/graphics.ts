@@ -15,6 +15,7 @@ import type {seatResponse} from './seat.ts'
 import {glazing} from './windows.ts'
 import {pressureCell} from './pressure.ts'
 import {details} from './fuselage.ts'
+import type {Drive} from './driveState.ts'
 import {propulsion} from './drives.ts'
 import {attitudeJets} from './attitudeJets.ts'
 import {passage} from './passage.ts'
@@ -127,23 +128,25 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
     spill.color.set(0xffb779)
     prevInside=null
   }
-  function draw(lights:number,lever:number,response:ReturnType<typeof seatResponse>,departure?:Departure,motion=1,beaconFrame?:{place:GameOrbit,rotation:T.Quaternion},link?:LensFrame){
+  function draw(lights:number,engines:Drive,response:ReturnType<typeof seatResponse>,departure?:Departure,motion=1,beaconFrame?:{place:GameOrbit,rotation:T.Quaternion},link?:LensFrame){
     if(!link)lensEffect.release()
     const pilot=fit.eye,ratio=fit.length/meridian.length
     const surge=departure?.rush??0
     const crest=(departure?.crest??0)*motion
     const load=Math.max(departure?.ignition??0,departure?.burn??0)
-    const pressure=departure?.puff??0
-    const impulse=departure?Math.max(load*.86,surge):0
-    const idle=departure?.alignment??0
+    // Diagonal input shares one thrust budget between the two axes.
+    const side=engines.lateral
+    const sideAmount=side?Math.hypot(side.x,side.y):0
+    const unit=side?engines.power/Math.hypot(sideAmount,side.z):engines.power
+    const pressure=side?unit*sideAmount:departure?.puff??0
     const u=link?.phase??-1
     const tunnel=u<0?0:T.MathUtils.smootherstep(u,0,.17)*(1-T.MathUtils.smootherstep(u,.78,1))
     const pull=!link?0:u<0?T.MathUtils.smoothstep(link.age,0,1.25)*Math.min(1,1.45*link.gate.radius/link.offset.length()):u<.17?1-tunnel:0
     lights*=1-.27*load-.14*surge-.34*tunnel
-    motors.update(flight,lever,Math.max(0,flight.t-last),impulse,idle)
+    motors.update(flight.t,side?unit*Math.abs(side.z):unit,engines.reverse,flight.t-last)
     last=flight.t
     cut.draw(view.inside,(seat,target)=>{
-      jets.update(fit.ports,departure)
+      jets.update(fit.ports,pressure,departure?.side??1,engines.lateral)
       jets.plume.visible=!seat&&pressure>0
       transit(flight,attitude,target?.height??canvas.height,ratio,seat||pressure>0?0:motion,surge,jets.glow)
       glass(seat,lights)
@@ -227,7 +230,7 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
       }
       fill.intensity=seat?.23:.358*(.33+.67*irradiance)
       const key=source.applyQuaternion(attitude.clone().invert())
-      worldBounce(body,earthshine.position.clone().normalize(),key,seat?0:Math.sqrt(solidAngle),irradiance,seat?-1:lever)
+      worldBounce(body,earthshine.position.clone().normalize(),key,seat?0:Math.sqrt(solidAngle),irradiance,seat?-1:motors.power,motors.reverse)
       sun.position.copy(key).multiplyScalar(Math.max(47,47*ratio)).add(sun.target.position)
       const direct=T.MathUtils.smoothstep(-key.z,.34,.737)*(1-T.MathUtils.smoothstep(Math.abs(key.y-.09),.067,.472))
       const size=fit.deskScale

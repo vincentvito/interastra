@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {Departure} from './departure.ts'
+import type {Drive} from './driveState.ts'
 import type {Airframe} from './airframe.ts'
 
 // Short gas jets at the outboard drive rims. Cast rays through a flared
@@ -46,20 +46,21 @@ export function attitudeJets(){
   const glow=new T.PointLight(0x8fd9ff,0,5)
   group.add(plume,glow)
   const axis=new T.Vector3(0,1,0),dir=new T.Vector3()
-  function update(ports:Airframe['ports'],d?:Departure){
-    pressure.value=d?.puff??0
+  function update(ports:Airframe['ports'],power:number,side:number,lateral?:Drive['lateral']){
+    pressure.value=power
     glow.intensity=0
-    if(!d?.puff||!ports.length)return
+    if(!power||!ports.length)return
     glow.color.setHex(0x8fd9ff)
-    const port=ports.reduce((a,b)=>a.position.x*d.side>b.position.x*d.side?a:b)
+    if(lateral)dir.set(-lateral.x,-lateral.y,0).normalize()
+    else dir.set(.85*side,.53,.14).normalize()
+    const port=ports.reduce((a,b)=>a.position.x*dir.x>b.position.x*dir.x?a:b)
     const r=port.radius
-    dir.set(.85*d.side,.53,.14).normalize()
     plume.position.copy(port.position).addScaledVector(dir,r*1.12)
     plume.quaternion.setFromUnitVectors(axis,dir)
-    plume.scale.set(.74,1.71+1.67*d.puff,.74).multiplyScalar(r)
+    plume.scale.set(.74,1.71+1.67*power,.74).multiplyScalar(r)
     glow.position.copy(plume.position).addScaledVector(dir,r*.52)
     glow.distance=3.6*r
-    glow.intensity=13.2*d.puff*r*r
+    glow.intensity=13.2*power*r*r
   }
   return {group,plume,glow,update}
 }

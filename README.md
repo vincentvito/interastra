@@ -14,6 +14,12 @@ The homepage opens on the exterior of Meridian in Earth orbit or at your saved p
 2. On a fresh start, tap **Earthrise** on the middle display or press **N** while the suggestion is visible. The cockpit map previews a pass 180 km above the Moon. Edit the plan or choose **Engage autopilot** to fly. To skip the suggestion, press **Esc** or wait 45 seconds.
 3. Press **C** for the ship-relative view, **Enter** for the flight computer, **M** for sound and **?** for the pilot guide. The clock keeps running during flight planning.
 
+## Exterior flight display
+
+Press **C** to switch views. Below **Menu**, the exterior display explains the current maneuver. Its bars show relative engine load. The speed and countdown update independently of the text. In orbit the display shows local orbital speed and altitude. **H** hides or restores the readout. Reduced motion shows the whole sentence immediately.
+
+The twin engines glow faintly in orbit. A forward burn produces long blue-white plumes, while coasting leaves a short blue glow. Amber rings and forward-facing jets show braking or reverse thrust. Side jets fire for lateral adjustments.
+
 ## Keyboard flight
 
 Press **Enter** to board and **C** to switch views. Hold **Space** to fly forward and release to brake in assisted flight. **↑/↓** raise and lower the nose, **←/→** turn, and **A/D** strafe. Tap for small corrections, hold for larger turns and release to hold your heading. For Saturn Run pitch, open **?**, press **P** and close the guide with **Esc**. This preference is saved with the flight.

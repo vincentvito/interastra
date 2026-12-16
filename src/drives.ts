@@ -1,26 +1,21 @@
 import * as T from 'three'
-import type {Flight} from './flight.ts'
-import {light} from './universe/physics.ts'
 import {Vector3 as V} from 'three'
 import {parts,lit,paint,steel,gray,graphite,deep,ivory,orange,lamp,drives} from './ship.ts'
 import {cowl} from './engineCowl.ts'
 import {ring,conduit,chamfer,jacket,type Tools} from './metalwork.ts'
 
-type EngineState=Pick<Flight,'t'|'velocity'|'trip'>
 const basalt=paint(0x181a1e,.57,.61),rim=paint(0x736a5d,.83,.32)
 const ceramic=paint(0xc6bda9,.34,.38),coil=paint(0x59534e,.86,.3)
-const white=lit(0xfdfcff),plasma=lit(0xcbe3ff)
-white.color.multiplyScalar(3.88);plasma.color.multiplyScalar(1.02)
 function throat(){
-  const pulse={value:0},excitation={value:0}
+  const pulse={value:0},excitation={value:0},reverse={value:0}
   const material=new T.ShaderMaterial({
-    uniforms:{pulse,excitation},
+    uniforms:{pulse,excitation,reverse},
     vertexShader:`
       varying vec2 st;
       void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
     `,
     fragmentShader:`
-      uniform float pulse,excitation;
+      uniform float pulse,excitation,reverse;
       varying vec2 st;
       void main(){
         float r=length(st),a=atan(st.y,st.x);
@@ -29,15 +24,23 @@ function throat(){
         float rim=1.-smoothstep(.48,.952,r+curl*.231);
         float edge=exp(-pow(abs(r-.929)*43.,2.));
         float trace=.25+.75*smoothstep(-.48,.3,cos(56.*a+.17));
-        vec3 light=vec3(.06,.143,.263)*(.45+.67*magnetic);
-        light+=vec3(.472,.68,.972)*magnetic*(.497+.816*rim)*(1.-smoothstep(.7,1.,r));
-        light+=vec3(.943,.976,1.)*(4.22+1.04*excitation+curl)*pow(rim,1.95);
-        light+=vec3(.83,.922,1.12)*edge*trace*1.71;
+        float segments=magnetic*(.4+.6*smoothstep(.26,.64,r));
+        float rings=exp(-pow(abs(r-.62)*25.,2.))+.48*exp(-pow(abs(r-.46)*37.,2.));
+        vec3 blue=vec3(.18,.57,1.),amber=vec3(1.,.31,.061);
+        vec3 tint=mix(blue,amber,reverse);
+        float open=excitation*(1.-reverse);
+        vec3 light=vec3(.011,.025,.047)+tint*(.043+.73*excitation)*segments;
+        light+=tint*(.48+1.65*excitation)*(edge*trace+rings*magnetic);
+        light+=amber*reverse*(1.7+3.3*excitation)*segments*rings;
+        light+=mix(blue,vec3(.94,.986,1.),smoothstep(.1,.68,open))
+              *(.024+open*open*6.8+curl*open)*pow(rim,1.95);
         gl_FragColor=vec4(light,1.);
       }
     `
   })
-  return {material,drive(t:number,value:number){pulse.value=t;excitation.value=value}}
+  return {material,drive(t:number,value:number,brake:number){
+    pulse.value=t;excitation.value=value;reverse.value=brake
+  }}
 }
 
 // Twin hard points run from beneath the nacelle exchanger to the pressure
@@ -79,7 +82,9 @@ function yoke(tool:Tools,x:number){
 export function propulsion(){
   const tool=parts(),{box,tube}=tool
   const pair=[-1,1]
-  const core=throat()
+  const core=throat(),plasma=lit(0xffffff),vent=lit(0xffffff)
+  const blue=new T.Color(.21,.59,1),amber=new T.Color(1,.31,.058)
+  const retro:{position:V,radius:number,direction:V}[]=[]
   for(const port of drives){
     const {x,z}=port,s=Math.sign(x)
     // Insulated nacelle, bell housing, and three independent shell panels.
@@ -111,6 +116,15 @@ export function propulsion(){
       box(blackSeam,x+sign*.83,2.386,10.44,.083,.094,7.42,.018)
       for(let k=0;k<5;k++)tube(steel,x+sign*.83,2.445,6.94+1.77*k,.042,.068,0,0,.042,8)
     }
+    // Two counter-thrust ports splay forward past the outer louvers.
+    // Their lateral components cancel and the streams clear the canopy.
+    const angle=.68*s,dir=new V(Math.sin(angle),0,-Math.cos(angle))
+    const mount=new V(x+2.45*s,0,14.09)
+    const lip=mount.clone().addScaledVector(dir,.45)
+    tube(basalt,mount.x,0,mount.z,.6,.88,Math.PI/2,-angle,.54,36)
+    ring(tool,steel,lip.x,0,lip.z,.498,.061,0,-angle)
+    ring(tool,vent,lip.x,0,lip.z,.415,.025,0,-angle)
+    retro.push({position:lip,radius:.48,direction:dir})
     // Upper cooling channel and plumbing.
     chamfer(tool,basalt,x,2.445,10.29,1.43,6.21,.105,.13,.022,-Math.PI/2)
     for(let k=0;k<32;k++)box(k%8===0?rim:graphite,x,2.523,7.53+k*.179,1.28,.093,.062,0,.42)
@@ -152,17 +166,29 @@ export function propulsion(){
     tool.add(core.material,new T.CircleGeometry(1.551,96),x,0,z+.027)
   }
   const group=tool.finish()
-  const plume=exhaust(drives.map(position=>({position,radius:1.535})))
-  group.add(plume.group)
-  return {group,update(f:EngineState,thrust:number,dt:number,impulse=0,idle=0){
-    plume.update(f,thrust,dt,impulse,idle)
-    core.drive(f.t%1000,Math.max(.63*f.velocity.length()/light,Math.abs(thrust))+.44*impulse)
-  }}
+  const main=exhaust(drives.map(position=>({position,radius:1.535,direction:new V(0,0,1)})),false)
+  const brake=exhaust(retro,true)
+  group.add(main.group,brake.group)
+  let power=0,reverse=0,first=true
+  return {group,get power(){return power},get reverse(){return reverse},
+    update(t:number,value:number,braking:boolean,dt:number){
+      // One short spool response for the plume, hardware and light spill.
+      // Restore the correct state immediately after a reload or a long pause.
+      const blend=first||dt<0||dt>.75?1:1-Math.exp(-dt*8)
+      first=false
+      power+=(value-power)*blend
+      reverse+=(Number(braking)-reverse)*blend
+      core.drive(t%1000,power,reverse)
+      plasma.color.copy(blue).lerp(amber,reverse).multiplyScalar(.54+2.7*power)
+      vent.color.copy(amber).multiplyScalar(.074+5.5*power*reverse)
+      main.update(t,power*(1-reverse))
+      brake.update(t,power*reverse)
+    }}
 }
-export function exhaust(ports:{position:V,radius:number}[],illuminate=false){
+function exhaust(ports:{position:V,radius:number,direction:V}[],retro:boolean){
   const group=new T.Group()
   const exhausts:T.Mesh[]=[]
-  const time={value:0},power={value:0},standby={value:0}
+  const time={value:0},power={value:0},warm={value:retro?1:0}
   // The jet is a volume in the nozzle frame. Integrate through a finite
   // column of emissive plasma, with a hotter core and a diffuse blue fringe.
   const geo=new T.BoxGeometry(3.68,1,3.68)
@@ -171,7 +197,7 @@ export function exhaust(ports:{position:V,radius:number}[],illuminate=false){
     // Project the exit surface so every ray still has a fragment when the
     // orbiting camera or its near plane enters the volume. Depth testing
     // uses the analytic front intersection, never the rear box wall.
-    uniforms:{time,power,standby},side:T.BackSide,blending:T.NormalBlending,
+    uniforms:{time,power,warm},side:T.BackSide,blending:T.NormalBlending,
     depthWrite:false,transparent:true,forceSinglePass:true,premultipliedAlpha:true,
     vertexShader:`varying vec3 e;varying vec3 p;
     void main(){
@@ -179,13 +205,13 @@ export function exhaust(ports:{position:V,radius:number}[],illuminate=false){
       p=position;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,
-    fragmentShader:`uniform float time;uniform float power,standby;
+    fragmentShader:`uniform float time;uniform float power,warm;
     uniform mat4 projectionMatrix,modelViewMatrix;
     varying vec3 e;varying vec3 p;
     vec3 gas(vec3 s){
       float t=s.y;
       vec2 axis=s.xz;
-      float flow=t*43.-time*4.1;
+      float flow=t*43.-time*7.2;
       axis+=t*vec2(.105*sin(8.*t-.94*time)+.044*sin(10.*s.z+flow*.4),
                     .072*sin(28.*t-2.4*time)+.033*cos(s.x*11.+flow*.65));
       float r=length(axis);
@@ -199,9 +225,12 @@ export function exhaust(ports:{position:V,radius:number}[],illuminate=false){
       float halo=exp(-r*r*1.67)*.136;
       float thread=exp(-r*r*13.4)*smoothstep(.059,.435,t)*1.75;
       float shell=exp(-pow(abs(r-focus)*6.2,2.))*.06*exp(-t*5.4);
-      vec3 hue=mix(vec3(.954,.979,1.),vec3(.327,.511,.977),smoothstep(.028,.51,t));
+      vec3 hot=mix(vec3(.731,.916,1.),vec3(1.,.808,.499),warm);
+      vec3 fringe=mix(vec3(.059,.345,1.),vec3(1.,.214,.037),warm);
+      vec3 hue=mix(hot,fringe,smoothstep(.014,.375,t));
+      hue=mix(fringe,hue,smoothstep(.08,.58,power));
       float glimmer=.936+.064*cos(93.*t+flow*.37+4.*r);
-      vec3 value=(core*1.83*glimmer+shell+thread)*hue+halo*vec3(.38,.594,1.);
+      vec3 value=(core*1.83*glimmer+shell+thread)*hue+halo*fringe;
       return gate*value*(wave+streak)*burn;
     }
     void main(){
@@ -225,30 +254,29 @@ export function exhaust(ports:{position:V,radius:number}[],illuminate=false){
         energy+=gas(samplePoint)*smoothstep(.37,3.2,distance);
         samplePoint+=rd*stepT;
       }
-      energy*=max(stepT,0.)*(1.907+.957*power)*(1.-.76*standby);
+      energy*=max(stepT,0.)*(.073+power*(1.54+1.38*power));
       energy*=length(rd*vec3(1.,2.08,1.));
       float alpha=1.-exp(-1.23*energy.g);
       if(alpha<.001)discard;
       gl_FragColor=vec4(energy,alpha);
     }`
   })
-  for(const {position:p,radius} of ports){
-    if(illuminate){
-      const disk=new T.Mesh(new T.CircleGeometry(radius,48),white)
-      disk.position.copy(p);group.add(disk)
-    }
+  for(const {position,radius,direction} of ports){
     const jet=new T.Mesh(geo,material)
-    jet.rotation.x=Math.PI/2
-    jet.position.copy(p);jet.renderOrder=4;jet.userData.ratio=radius/1.535
+    jet.quaternion.setFromUnitVectors(new V(0,1,0),direction)
+    jet.position.copy(position);jet.renderOrder=4;jet.userData.radius=radius
     group.add(jet);exhausts.push(jet)
   }
-  return {group,dispose(){material.dispose();group.traverse(c=>{if(c instanceof T.Mesh)c.geometry.dispose()})},update(f:EngineState,thrust:number,dt:number,impulse=0,idle=0){
-    const value=Math.min(1,Math.abs(thrust)*.93+(f.trip?.18+.52*f.velocity.length()/light:0))+.56*impulse
-    power.value+=(value-power.value)*(1-Math.exp(-dt*4))
-    time.value=f.t%1000
-    standby.value=idle
-    const size=1.49+.083*power.value
-    for(const jet of exhausts)jet.scale.set(size,(14.7+power.value*13.7+impulse*8+Math.sin(time.value*7.)*.063)*(1-.76*idle),size).multiplyScalar(jet.userData.ratio)
+  return {group,update(t:number,value:number){
+    group.visible=value>.008
+    if(!group.visible)return
+    power.value=value
+    time.value=t%1000
+    const span=retro?1.8+16.4*value:2.4+29.5*value
+    for(const jet of exhausts){
+      const width=jet.userData.radius*(.66+.36*value)
+      jet.scale.set(width,span,width)
+    }
   }}
 }
 const blackSeam=paint(0x24252b,.75,.44)

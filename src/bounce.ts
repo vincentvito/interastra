@@ -10,12 +10,13 @@ export const radianceInputs={
   bounceBody:{value:new Vector4(0,0,0,0)},
   bounceSource:{value:new Vector3()},
   bounceLight:{value:new Color()},
-  serviceLight:{value:-1},bounceAir:{value:0}
+  reverseLight:{value:0},serviceLight:{value:-1},bounceAir:{value:0}
 }
 
-export function worldBounce(b:(typeof bodies)[number],axis:Vector3,key:Vector3,sine:number,flux:number,lamps=-1){
+export function worldBounce(b:(typeof bodies)[number],axis:Vector3,key:Vector3,sine:number,flux:number,lamps=-1,reverse=0){
   const u=radianceInputs,slot=b.slot
   u.serviceLight.value=lamps
+  u.reverseLight.value=reverse
   u.bounceBody.value.set(axis.x,axis.y,axis.z,b.luminosity||b.hole?0:Math.min(.99999,sine))
   u.bounceSource.value.copy(key)
   if(slot!==undefined){
@@ -32,7 +33,7 @@ uniform vec4 bounceBody;
 uniform vec3 bounceSource;
 uniform vec3 bounceLight;
 uniform float bounceAir;
-uniform float serviceLight;
+uniform float serviceLight,reverseLight;
 `
 export const bounceLight=`
   #include <lights_fragment_maps>
@@ -109,15 +110,16 @@ export const bounceLight=`
       radiance+=led*pow(max(0.,dot(look,unit)),14.);
     }
     if(p.z>11.73){
-      vec3 plume=vec3(5.22,0.,18.431)-p;
+      vec3 plume=mix(vec3(5.22,0.,18.431),vec3(8.33,.0,13.62),reverseLight)-p;
       float range2=dot(plume,plume);
       vec3 l=normalize(plume);
       float fac=max(0.,dot(l,n));
       float scale=1.-smoothstep(13.,44.,range2);
-      vec3 blue=vec3(.688,.863,1.)*(9.91+8.4*serviceLight)*scale/(1.9+range2);
+      vec3 tint=mix(vec3(.49,.773,1.),vec3(1.,.422,.137),reverseLight);
+      vec3 spill=tint*(1.6+20.*serviceLight)*scale/(1.9+range2);
       float gloss=smoothstep(.48,.96,dot(l,look));
-      iblIrradiance+=blue*fac;
-      radiance+=blue*gloss*(.43+2.25*fac);
+      iblIrradiance+=spill*fac;
+      radiance+=spill*gloss*(.43+2.25*fac);
     }
   }
   #endif
