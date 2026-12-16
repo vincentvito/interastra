@@ -3,23 +3,33 @@ const preference='interastra.analytics.off'
 const query=new URLSearchParams(location.search)
 const system=query.has('preview')||query.has('development')?'preview':'solar'
 const preview=system==='preview'
+// Explicit browser checks use the collector's separate QA stream. Suppress
+// untagged automation, including its late pagehide beacon, at the source.
+const qa=navigator.userAgent.endsWith(' InterastraQA/1')
 const off=()=>{
   try{
-    return location.origin!=='https://interastra.online'||navigator.doNotTrack==='1'||
+    return (navigator.webdriver&&!qa)||location.origin!=='https://interastra.online'||navigator.doNotTrack==='1'||
       !!(navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl||
       localStorage.getItem(preference)==='1'
   }catch{return true}
 }
 let enabled=!off()
 addEventListener('storage',()=>{if(off())enabled=false})
-type Metric=['page','home'|'creator'|'play'|'library'|'preview',string]|['play','hero'|'nav'|'link']|
-  ['world'|'creator'|'failure',string]|['arrival',string,'first'|'repeat']|['course'|'start','solar'|'preview']|
+type Phase='compact'|'archive'|'build'|'scenery'
+type Game='saturn-run'|'moon-rally'|'moonshot'
+type Step='open'|'new'|'resume'|'map'|'engaged'|'arrived'
+type Metric=['fallback','archive']|['phase',Phase,number]|['step',Step]|['firstTarget',string]|
+  ['exit','loading'|'before-boarding']|['cancel','takeover'|'replan'|'reset']|
+  ['wormhole','opened'|'crossed']|['donate','cockpit'|'menu'|'five'|'ten'|'custom']|
+  ['gameStart'|'gameFinish',Game]|['page','home'|'creator'|'play'|'library'|'preview',string]|['play','hero'|'nav'|'link']|
+  ['world'|'creator'|'failure',string]|['arrival',string,'first'|'repeat']|['course','solar'|'preview'|'other']|['start','solar'|'preview']|
   ['cockpit','new'|'resume']|['usage','solar'|'preview',number,number]|['ready','solar'|'preview',number]
 function emit(...event:Metric){
   if(!enabled||off())return
   try{
     const body=JSON.stringify(event)
-    if(event[0]==='usage'&&navigator.sendBeacon?.('/_metrics/event',new Blob([body],{type:'application/json'})))return
+    // Keep one credential-free transport for interactive and pagehide events.
+    // WebKit can expose an empty body when intercepting Blob beacons.
     void fetch('/_metrics/event',{method:'POST',headers:{'Content-Type':'application/json'},
       credentials:'omit',keepalive:true,redirect:'error',referrerPolicy:'no-referrer',body}).catch(()=>{})
   }catch{/* A network or browser restriction must never interrupt a flight. */}
@@ -39,7 +49,7 @@ function begin(page:'home'|'creator'|'play'|'library'|'preview'){
   if(!enabled)return
   emit('page',page,source())
   // Never load a third-party script on package previews or private deep links.
-  if(preview||location.search)return
+  if(qa||preview||location.search)return
   try{
     const beacon=document.createElement('script')
     beacon.type='module'
@@ -86,28 +96,69 @@ function flush(){
   since=undefined
   frames=0
 }
+// Milestones count at most once per main game page. Include no identifiers
+// and never report a user-authored name or a default map suggestion.
+const seen=new Set<Step>()
+const solarNames=new Set(['Earth','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Bennu'])
+const destination=(name?:string)=>!preview&&name&&solarNames.has(name)?name:'Other system'
+function step(value:Step){
+  if(!enabled||preview||seen.has(value))return
+  seen.add(value)
+  emit('step',value)
+}
+let selected=false,loaded=false,failed=false,exited=false
+function target(name?:string){
+  if(!enabled||preview||selected)return
+  selected=true
+  emit('firstTarget',destination(name))
+}
+const elapsed=()=>Math.max(0,Math.min(600000,Math.round(performance.now())))
 export const metrics={
   open(library:boolean){
     if(!enabled)return
     begin(library?'library':preview?'preview':'play')
     document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
-    addEventListener('pagehide',flush)
+    if(!library)step('open')
+    addEventListener('pagehide',e=>{
+      flush()
+      if(!library&&!preview&&!failed&&!playing&&!exited&&!e.persisted){
+        exited=true
+        emit('exit',loaded?'before-boarding':'loading')
+      }
+    })
   },
-  failure(reason:'graphics'|'orbits'|'startup'|'preview'|'library'|'render'|'context'){emit('failure',reason)},
+  failure(reason:'graphics'|'orbits'|'startup'|'preview'|'library'|'render'|'context'|'scenery'){
+    if(reason!=='scenery'&&reason!=='library')failed=true
+    emit('failure',reason)
+  },
+  fallback(){emit('fallback','archive')},
+  phase(stage:Phase){if(enabled&&!preview)emit('phase',stage,elapsed())},
+  map(){step('map')},
+  target,
+  cancel(reason:'takeover'|'replan'|'reset'){if(!preview)emit('cancel',reason)},
+  wormhole(stage:'opened'|'crossed'){if(!preview)emit('wormhole',stage)},
+  donate(action:'menu'|'cockpit'|'five'|'ten'|'custom'){emit('donate',action)},
+  game(kind:'gameStart'|'gameFinish',name:Game){emit(kind,name)},
   ready(resumed:boolean){
+    loaded=true
     restored=resumed
-    emit('ready',system,Math.min(600000,Math.round(performance.now())))
+    emit('ready',system,elapsed())
   },
   seated(){emit('cockpit',restored?'resume':'new')},
-  course(){emit('course',system)},
+  course(name?:string){
+    target(name)
+    step('engaged')
+    emit('course',!name&&!preview?'other':system)
+  },
   arrived(name:string){
-    emit('arrival',preview?'Other system':name,arrived?'repeat':'first')
+    if(playing)step('arrived')
+    emit('arrival',destination(name),arrived?'repeat':'first')
     arrived=true
   },
   pause:flush,
   frame(){
     if(!enabled||document.hidden)return
-    if(!playing){playing=true;emit('start',system)}
+    if(!playing){playing=true;step(restored?'resume':'new');emit('start',system)}
     const now=performance.now()
     since??=now
     frames++

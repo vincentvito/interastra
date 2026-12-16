@@ -1,11 +1,18 @@
 // This Worker owns only /_metrics/*, independently of all static site deployments.
 const root = 'https://interastra.online'
+const places=['Earth','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Bennu','Other system']
+const games=['saturn-run','moon-rally','moonshot']
 const allowed = {
+  fallback:['archive'],phase:['compact','archive','build','scenery'],
+  step:['open','new','resume','map','engaged','arrived'],
+  firstTarget:places,exit:['loading','before-boarding'],cancel:['takeover','replan','reset'],
+  wormhole:['opened','crossed'],donate:['cockpit','menu','five','ten','custom'],
+  gameStart:games,gameFinish:games,
   page:['home','creator','play','library','preview'],
   play:['hero','nav','link'], cockpit:['new','resume'], ready:['solar','preview'],
-  start:['solar','preview'], course:['solar','preview'],
-  arrival:['Earth','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Other system'],
-  failure:['graphics','orbits','startup','preview','library','render','context'],
+  start:['solar','preview'], course:['solar','preview','other'],
+  arrival:places,
+  failure:['graphics','orbits','startup','preview','library','render','context','scenery'],
   creator:['kit','tools','examples','source','evaluations'],
   world:['trappist-1','iridal','glass-sea','pale-wake','salt-loom','proxima-flint','still-measure','lacemakers','last-tide','still-measure-answering-seas','winter-without-noon','kiln-sound','corona-noctis','the-long-supper','caleta','other'],
   usage:['solar','preview']
@@ -17,7 +24,7 @@ export function validate(row){
   const [event,detail,a,b]=row
   if(typeof event!=='string'||!Object.hasOwn(allowed,event)||!allowed[event].includes(detail))return false
   if(event==='usage')return row.length===4&&between(a,300000)&&a>0&&between(b,Math.ceil(a*.5)+1)
-  if(event==='ready')return row.length===3&&between(a,600000)
+  if(event==='ready'||event==='phase')return row.length===3&&between(a,600000)
   if(event==='arrival')return row.length===3&&(a==='first'||a==='repeat')
   if(event==='page')return row.length===3&&sources.includes(a)
   return row.length===2
@@ -40,13 +47,15 @@ async function ingest(req,env){
   if(!(await env.RATE.limit({key:h.get('cf-connecting-ip')||'unknown'})).success)return empty(429)
   const [event,detail,a,b]=row
   const agent=h.get('user-agent')||''
-  const check=h.get('x-interastra-check')==='1'||agent.endsWith(' InterastraQA/1')
+  const check=h.get('x-interastra-check')==='1'||agent.endsWith(' InterastraQA/1')||/HeadlessChrome|Playwright|Googlebot|bingbot/i.test(agent)
   const {device,browser,os}=deviceInfo(agent)
   const country=req.cf?.country||'XX',page=event==='page'
+  // Store a fixed histogram in an otherwise unused field on ready events.
+  const band=event!=='ready'?'':a<2000?'under2':a<4000?'2to4':a<7000?'4to7':a<=10000?'7to10':a<=20000?'10to20':'over20'
   env.EVENTS.writeDataPoint({
     indexes:[event],
     blobs:[event,detail,device,check?'check':'live',
-      page&&/^[A-Z]{2}$/.test(country)?country:'',page?a:'',page?browser:'',page?os:''],
+      page&&/^[A-Z]{2}$/.test(country)?country:'',page?a:band,page?browser:'',page?os:''],
     doubles:[typeof a==='number'?a:0,b||0,Number(event==='arrival'&&a==='first')]
   })
   return empty(204)

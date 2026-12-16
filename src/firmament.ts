@@ -55,7 +55,7 @@ export function firmament(scene:T.Scene,geometry:T.SphereGeometry){
       }`
   }))
   dome.renderOrder=-6;scene.add(dome)
-  void dataFile('hyg41').then(buffer=>{
+  const catalogue=dataFile('hyg41').then(buffer=>{
     if(!buffer.byteLength||buffer.byteLength%32!==0)throw Error()
     const records=new T.InterleavedBuffer(new Float32Array(buffer),8)
     // Labels refer to row numbers in this exact draw buffer. Reading
@@ -108,7 +108,7 @@ export function firmament(scene:T.Scene,geometry:T.SphereGeometry){
         }`
     }))
     stars.renderOrder=1;stars.frustumCulled=false;scene.add(stars)
-  }).catch(()=>console.warn('Star catalogue unavailable'))
+  }).then(()=>true,()=>{console.warn('Star catalogue unavailable');return false})
 
   // Point spread for unresolved planets fades into the true disc as it
   // becomes resolvable. It never changes the size of the actual sphere.
@@ -151,5 +151,5 @@ export function firmament(scene:T.Scene,geometry:T.SphereGeometry){
     }
     pos.needsUpdate=intensity.needsUpdate=true
   }
-  return Object.assign(update,{field,north,aperture})
+  return Object.assign(update,{field,north,aperture,catalogue})
 }

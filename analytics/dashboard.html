@@ -41,6 +41,10 @@ footer{padding:25px 0 36px}footer p{max-width:780px;font-size:13px;line-height:1
 a{color:#bcd3eb;font-size:14px;text-underline-offset:4px}
 @media(max-width:880px){.grid,.stats,.perf{grid-template-columns:repeat(2,minmax(0,1fr))}.grid,.stats{gap:12px}.intro{padding:24px 0 18px}.stat strong{font-size:31px}}
 @media(max-width:590px){header>div,.intro,.chart .row{align-items:flex-start;gap:13px}.actions{justify-content:space-between;width:100%}.grid{grid-template-columns:1fr}article,.chart,.readings{padding:16px}.stat{gap:5px}.stat>span,.reading span{font-size:13px}.stat small,.reading small{font-size:12px}#plot{height:135px;margin-left:30px;margin-right:10px}.day small,.rule small{font-size:10px}.chart{margin-top:12px}.legend{gap:12px}button{padding:7px 12px}.brand{font-size:17px}.perf{row-gap:18px}}
+.scope{margin-bottom:14px;color:var(--muted);font-size:13px}.scope select{min-width:128px}
+#coverage{font-size:13px;margin-top:6px}.legend{flex-wrap:wrap}
+nav{flex-wrap:wrap}#phases:empty{display:none}.reading{min-width:0}
+@media(max-width:550px){nav{font-size:13px}nav button{padding:7px 9px}.legend{gap:9px}.reading strong{font-size:21px}.scope{gap:8px}.stat strong{font-size:24px}.stat{padding:13px}.reading small{font-size:12px}}
 </style>
 </head>
 <body>
@@ -50,17 +54,19 @@ a{color:#bcd3eb;font-size:14px;text-underline-offset:4px}
 </div></header>
 <main>
 <div class="row intro"><div><h1>Flight activity</h1><p id="period">Private report · interastra.online</p></div>
-<nav aria-label="Date range"><button data-days="1">Today</button><button data-days="7" aria-pressed="true">7 days</button><button data-days="30">30 days</button></nav>
+<nav aria-label="Date range"><button data-days="1">Today</button><button data-days="1" data-offset="1">Yesterday</button><button data-days="7" aria-pressed="true">7 days</button><button data-days="30">30 days</button></nav>
 </div>
 <div id="notice" hidden role="alert"></div>
 <section id="report" hidden>
+<div class="row scope"><span id="scope"></span><select id="device" aria-label="Filter entire report by device"><option value="">All devices</option><option>Desktop</option><option>Mobile</option><option>Tablet</option></select></div>
 <div class="stats" id="stats"></div>
 <section class="chart"><div class="row"><h2>Daily activity</h2><div class="legend"><span>Page views</span><span>Cockpit entries</span></div></div>
 <div id="plot"></div><div id="point" aria-live="polite"></div></section>
-<div class="readings"><div class="row"><h2>Game performance</h2><select id="device" aria-label="Performance by device"><option value="">All devices</option><option>Desktop</option><option>Mobile</option><option>Tablet</option></select></div><div class="perf" id="performance"></div></div>
+<div class="readings"><div class="row"><h2>Game performance</h2></div><div class="perf" id="performance"></div></div>
+<section class="readings"><h2>Startup and flight progress</h2><p id="coverage"></p><div id="phases" class="perf"></div></section>
 <div id="lists" class="grid"></div>
 </section>
-<footer class="row"><p>Views count page loads, including repeat visits. Play rate counts homepage views with a Play click. Launches include resumed flights. Reported playtime excludes hidden tabs. Events can be delayed, blocked or sampled. Data uses UTC days.</p>
+<footer class="row"><p>Views include repeat visits. A launch is the first visible frame after boarding or resuming. Events are grouped by UTC day. Trips can cross a reporting boundary. No individual tracking or unique player count. Blockers, delays and sampling can affect totals. Donation clicks measure intent only.</p>
 <a href="https://dash.cloudflare.com/?to=/:account/web-analytics" target="_blank" rel="noopener noreferrer">Cloudflare Web Analytics</a></footer>
 </main>
 <script>
@@ -106,19 +112,24 @@ function by(rows,key,label=s=>s){
   for(const r of rows)buckets.set(r[key],(buckets.get(r[key])||0)+Number(r.n))
   return [...buckets].sort((a,b)=>b[1]-a[1]).map(([v,n])=>[label(v),n])
 }
-let snapshot,days=7
+let snapshot,days=7,offset=0
 matchMedia('(max-width:590px)').addEventListener('change',()=>draw())
 function draw(){
   if(!snapshot)return
-  const dates=Array.from({length:days},(_,i)=>new Date(snapshot.at-(days-1-i)*86400000).toISOString().slice(0,10))
-  const rows=snapshot.data.filter(r=>dates.includes(r.day))
+  const dates=Array.from({length:days},(_,i)=>new Date(snapshot.at-(days-1-i+offset)*86400000).toISOString().slice(0,10))
+  const device=$('device').value
+  const rows=snapshot.data.filter(r=>dates.includes(r.day)&&(!device||device===r.device))
+  text($('scope'),(offset?'Complete UTC day':'Includes today’s partial UTC day')+' · '+(device||'All devices'))
   const pages=rows.filter(r=>r.kind==='page')
-  const home=count(rows,'page','home'),play=count(rows,'play')
+  const opens=count(rows,'step','open')
+  const starts=count(rows,'start')
+  const gamePages=count(rows,'page','play')+count(rows,'page','preview')
+  const usage=rows.filter(r=>r.kind==='usage'),ms=sum(usage,'ms')
   text($('period'),(days>1?date(dates[0])+' – ':'')+date(dates.at(-1))+' '+dates.at(-1).slice(0,4)+' · UTC · interastra.online')
   $('stats').replaceChildren()
-  stat('stats','Page views',number(sum(pages)),number(home)+(home===1?' homepage view':' homepage views'))
+  stat('stats','Page views',number(sum(pages)),number(gamePages)+' game page loads')
   stat('stats','Cockpit entries',number(count(rows,'cockpit')),number(count(rows,'cockpit','resume'))+' from saved flights')
-  stat('stats','Play rate',home?(play*100/home).toFixed(1)+'%':'—',number(play)+(play===1?' homepage Play click':' homepage Play clicks'))
+  stat('stats','Game launches',number(starts),number(ms/60000)+' min of visible play')
   const firsts=sum(rows.filter(r=>r.kind==='arrival'),'firsts')
   stat('stats','Completed flights',number(count(rows,'arrival')),number(firsts)+(firsts===1?' launch with an arrival':' launches with an arrival'))
   const series=dates.map(d=>{const items=rows.filter(r=>r.day===d);return [count(items,'page'),count(items,'cockpit')]})
@@ -140,18 +151,49 @@ function draw(){
     column.onmouseenter=column.onfocus=column.onclick=()=>text($('point'),label)
     if(i===days-1)text($('point'),sum(pages)||rows.length?label:empty)
   })
-  const device=$('device').value
-  const filtered=rows.filter(r=>!device||r.device===device)
-  const usage=filtered.filter(r=>r.kind==='usage'),ms=sum(usage,'ms'),starts=count(filtered,'start')
-  const loads=filtered.filter(r=>r.kind==='ready')
+  const loads=rows.filter(r=>r.kind==='ready')
   const sec=ms&&starts?Math.round(ms/1000/starts):0
   $('performance').replaceChildren()
   stat('performance','Average playtime',ms&&starts?Math.floor(sec/60)+'m '+sec%60+'s':'—','Visible time per launch')
   stat('performance','Average frame rate',ms?(sum(usage,'frames')*1000/ms).toFixed(1)+' fps':'—','Weighted by playtime')
   stat('performance','Time to first frame',sum(loads)?(sum(loads,'ms')/sum(loads)/1000).toFixed(2)+' s':'—','Successful loads only')
-  stat('performance','Reported errors',number(count(filtered,'failure')),'Loading and rendering')
+  stat('performance','Reported errors',number(count(rows,'failure')),'Loading and rendering')
   $('lists').replaceChildren()
+  $('phases').replaceChildren()
+  const bands=[['under2','Under 2 s'],['2to4','2 to <4 s'],['4to7','4 to <7 s'],['7to10','7 to 10 s'],['10to20','Over 10 to 20 s'],['over20','Over 20 s']]
+  const distribution=bands.map(([key,label])=>[label,sum(loads.filter(r=>r.source===key))])
+  const measured=distribution.reduce((n,[,v])=>n+v,0)
+  const slow=distribution[4][1]+distribution[5][1]
+  const phase=(values,title,subtitle)=>{
+    const items=rows.filter(r=>r.kind==='phase'&&values.includes(r.detail))
+    stat('phases',title,sum(items)?(sum(items,'ms')/sum(items)/1000).toFixed(2)+' s':'—',number(sum(items))+' '+subtitle)
+  }
+  text($('coverage'),opens||measured?'New measurements only. Times are averages from page start. The Earth view includes the original surface, night lights, clouds, Sun, storm and star catalogue.':'No detailed startup data for this period. Earlier builds only report the average first frame.')
+  if(opens||measured){
+    phase(['compact','archive'],'Orbit data verified','downloads or cached loads')
+    phase(['build'],'Deck build started','starts')
+    phase(['scenery'],'Earth view ready','fresh Earth views')
+    stat('phases','Loads over 10 s',measured?(100*slow/measured).toFixed(1)+'%':'—',number(slow)+' of '+number(measured)+' timed loads')
+  }
   const group=(kind,format=nameOf)=>by(rows.filter(r=>r.kind===kind),'detail',format)
+  if(opens||count(rows,'step')){
+    const n=label=>count(rows,'step',label)
+    ranking('Flight milestones','Once per main game page, including saves',[
+      ['Page opened',opens],['Fresh launch',n('new')],['Resumed launch',n('resume')],['Map opened',n('map')],['Engaged autopilot',n('engaged')],['Reached a destination',n('arrived')]])
+    ranking('Early exits','Page closed or left before play, when reported',[
+      ['During loading',count(rows,'exit','loading')],['Ready but no launch',count(rows,'exit','before-boarding')]])
+    ranking('First destination chosen','First explicit choice or course on a page',group('firstTarget',s=>s))
+    ranking('Autopilot interruptions','Observed events, excluding closed tabs',group('cancel',s=>({takeover:'Manual takeover',replan:'New course',reset:'Flight reset'})[s]||s))
+    ranking('Wormholes','Openings and successful crossings',group('wormhole'))
+    ranking('Orbit data','Successful verifications',[
+      ['Startup pack',count(rows,'phase','compact')],['Full archive',count(rows,'phase','archive')],['Recovered after retry',count(rows,'fallback','archive')]])
+  }
+  if(measured)ranking('First frame distribution','Successful loads with timing bands',distribution)
+  if(opens||count(rows,'gameStart')||count(rows,'gameFinish')||count(rows,'donate')){
+    ranking('Game starts','Includes retries',group('gameStart'))
+    ranking('Game results','Includes unsuccessful runs',group('gameFinish'))
+    ranking('Donations','Panel opens and outgoing clicks',group('donate',s=>({menu:'Opened from menu',cockpit:'Opened in cockpit',five:'$5 link',ten:'$10 link',custom:'Custom link'})[s]||s))
+  }
   ranking('Game activity','Counts across all play pages',[
     ['Game page loads',count(rows,'page','play')+count(rows,'page','preview')],['First frames',count(rows,'ready')],['Game launches',count(rows,'start')],['Autopilot engaged',count(rows,'course')],['Arrivals',count(rows,'arrival')]])
   ranking('Destinations','Completed autopilot flights',group('arrival',s=>s))
@@ -162,10 +204,10 @@ function draw(){
   ranking('Devices','Page views by device type',by(pages,'device'))
   ranking('World downloads','File link clicks',group('world',s=>s==='trappist-1'?'TRAPPIST-1':nameOf(s)))
   ranking('Creator downloads','Archive link clicks',group('creator'))
-  ranking('Errors','All devices',group('failure',s=>({graphics:'WebGL unavailable',orbits:'Orbital data',context:'Context lost',render:'Rendering',startup:'Startup',library:'Library',preview:'Preview'})[s]||s))
+  ranking('Errors','Reported events',group('failure',s=>({scenery:'Earth or sky incomplete',graphics:'WebGL unavailable',orbits:'Orbital data',context:'Context lost',render:'Rendering',startup:'Startup',library:'Library',preview:'Preview'})[s]||s))
   ranking('Browsers','Page views by browser',by(pages,'browser'))
   ranking('Operating systems','Page views by platform',by(pages,'os'))
-  ranking('Game launches','New and resumed flights',group('start',s=>s==='solar'?'Solar System':'Other worlds'))
+  ranking('Launch type','Includes new and resumed flights',group('start',s=>s==='solar'?'Main game':'Package preview'))
 }
 async function update(){
   $('reload').disabled=true
@@ -193,6 +235,7 @@ async function update(){
 }
 for(const btn of document.querySelectorAll('[data-days]'))btn.onclick=()=>{
   days=Number(btn.dataset.days)
+  offset=Number(btn.dataset.offset||0)
   for(const el of document.querySelectorAll('[data-days]'))el.setAttribute('aria-pressed',String(el===btn))
   draw()
 }

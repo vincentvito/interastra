@@ -112,5 +112,5 @@ export function createSky(scene:T.Scene,ringProfile:()=>Uint8ClampedArray|undefi
     trails(f,height,rush,crest)
     return amount
   }
-  return Object.assign(update,{transmission,field:sky.field,north:sky.north,aperture:sky.aperture})
+  return Object.assign(update,{catalogue:sky.catalogue,transmission,field:sky.field,north:sky.north,aperture:sky.aperture})
 }

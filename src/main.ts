@@ -1,5 +1,6 @@
 import {status,progress,flightReady} from './status.ts'
 import {metrics} from './analytics.ts'
+import {orbitGuard} from './orbitFile.ts'
 import {watch} from './watch.ts'
 import * as T from 'three'
 import {Vector3 as V} from 'three'
@@ -75,8 +76,23 @@ function paintStage(value:number,line:string){
 }
 await paintStage(84,'Building the flight deck')
 await clockReady
+let checkRange=isolated?undefined:await orbitGuard(clock.now()/1000).catch(()=>{throw Error('ephemeris')})
 if(!isolated)await resumeFrame(storageKey,pilot.check)
-const f=new Flight(clock.now()/1000-epoch),g=graphics(canvas,f),v=g.view
+let firstEarth=false
+try{firstEarth=active.solar&&!localStorage.getItem(storageKey)}catch{/* Unknown save, load all maps. */}
+performance.mark('flight.build')
+metrics.phase('build')
+const f=new Flight(clock.now()/1000-epoch),g=graphics(canvas,f,firstEarth),v=g.view
+let openingReady=false
+if('opening' in g.space){
+  const openingSpace=g.space
+  void openingSpace.opening?.then(ok=>{
+    if(g.space===openingSpace){
+      openingReady=ok
+      if(!ok)metrics.failure('scenery')
+    }
+  })
+}
 const timer=new RouteTimer(clock,f,notice=>{
   if(!pilot.check())return
   save()
@@ -115,6 +131,7 @@ const portal=wormholes(f,g.attitude,g.render,{
   available:()=>!interrupted&&pilot.check(),
   motion:()=>motionLevel(),
   armed(speed){
+    metrics.wormhole('opened')
     resetKeys()
     priorSetting=settings.setting
     settings.setting=manualSpeeds.find(n=>n>=speed)??1
@@ -158,7 +175,7 @@ function buildChart(reuse?:T.WebGLRenderer){
     if(engaged){
       portal.end()
       timer.clear()
-      if(active.solar)metrics.course()
+      metrics.course(active.solar?bodies[f.trip!.body].name:undefined)
       arrivalTurn=true;watching=undefined;tracking=true;announced=false;wasFlying=true;free=false;sound.stopVoice();sound.cue('course')
       const p=f.trip!
       departure=departureCourse(p,g.attitude)
@@ -227,6 +244,7 @@ function changeSystem(exit:Exit){
   systemLabel()
   discard(oldSpace)
   previous.model.dispose()
+  metrics.wormhole('crossed')
   save()
 }
 function click(which:Cue='key'){sound.activate();sound.cue(which)}
@@ -343,6 +361,7 @@ function resetFlight(){
   resetKeys()
   started=true;trackingShot=false
   timer.clear()
+  if(f.trip)metrics.cancel('reset')
   const fresh=new Flight(clock.now()/1000-epoch)
   f.restore(fresh.save(),0);stamp=(epoch+f.t)*1000
   arrivalTurn=false
@@ -498,7 +517,10 @@ function chart(target?:number,pct?:number,altitude?:Level,turn=false,pass?:strin
   if(!v.inside||!started)toggle(true)
   dialog.dismiss();click('open')
   resetKeys()
+  if('loadRest' in g.space)g.space.loadRest()
   nav.open(target,pct,altitude,turn,pass)
+  metrics.map()
+  if(target!==undefined)metrics.target(active.solar?bodies[target].name:undefined)
 }
 const controls=orbitMenu({
   release:resetKeys,
@@ -513,6 +535,7 @@ function syncView(){
 function manual(){
   timer.clear()
   if(f.trip){
+    metrics.cancel('takeover')
     resetKeys()
     free=false
     if(v.inside)centerView()
@@ -849,7 +872,23 @@ function steer(turn:{yaw:number,pitch:number,roll:number}){
     g.attitude.multiply(angles(yaw,pitch,turn.roll)).normalize()
   }
 }
+// Keep elapsed time intact while a sleeping tab or a distant manual
+// departure upgrades to the complete table. Never integrate a partial step.
+let extending=false
+function spanReady(){
+  if(!checkRange)return true
+  if(extending)return false
+  const job=checkRange(clock.now()/1000,active.solar?f.position.lengthSq():0)
+  if(!job)return true
+  extending=true
+  job.then(()=>{checkRange=undefined;extending=false}).catch(()=>{
+    metrics.failure('orbits')
+    interrupt('Extended orbit data unavailable. Reconnect and try again.')
+  })
+  return false
+}
 function tick(now:number,restoring=false){
+  if(restoring&&!spanReady())return
   clock.checkSleep()
   const wall=clock.now(),dt=Math.max(0,(wall-stamp)/1000)
   stamp=Math.max(stamp,wall)
@@ -882,7 +921,7 @@ function tick(now:number,restoring=false){
   f.step(dt,thrust)
   portal.step(!!thrust.lengthSq(),!nav.isOpen()&&!dialog.isOpen()&&!document.hidden&&!controls.menu.open&&!restoring,motionLevel())
   timer.poll()
-  if(active.solar&&destination&&f.anchor===destination)metrics.arrived(bodies[destination.body].name)
+  if(destination&&f.anchor===destination)metrics.arrived(active.solar?bodies[destination.body].name:'Other system')
   updateHold()
   updateDeparture(restoring||dt>1.5)
   if(stopping&&!f.stopping&&!restoring&&!portal.locked)message(f.anchor?'Orbit stabilized':'Braking complete',1550)
@@ -983,6 +1022,11 @@ function frame(now:number){
     flightReady()
     if(home&&location.hash==='#help')showDialog('help')
   }
+  if(openingReady&&active.solar){
+    openingReady=false
+    performance.mark('flight.scenery')
+    metrics.phase('scenery')
+  }
   if(started)metrics.frame()
   if(!seatedOnce&&started&&v.inside&&!g.cut.active){
     metrics.seated()
@@ -1032,7 +1076,7 @@ for(const screen of [canvas,get<HTMLCanvasElement>('orrery')]){
   },{signal:lifetime.signal})
 }
 function loop(now:number){
-  if(!interrupted)try{frame(now)}catch(e){failed(e)}
+  if(!interrupted&&spanReady())try{frame(now)}catch(e){failed(e)}
   requestAnimationFrame(loop)
 }
 ownsDeck=true

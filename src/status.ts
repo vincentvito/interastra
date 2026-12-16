@@ -21,7 +21,7 @@ export function progress(value:number,line:string){
 
 export function orbitProgress(){
   const start=performance.now()
-  let last=-1
+  let last=-1,previousTotal=0
   progress(5,'Loading orbital data')
   function watchTransfer(){
     clearTimeout(waiting)
@@ -33,6 +33,10 @@ export function orbitProgress(){
   watchTransfer()
   return (loaded:number,total:number)=>{
     if(!retry.hidden)return
+    if(previousTotal&&previousTotal!==total){
+      meter.value=5;last=-1
+    }
+    previousTotal=total
     if(loaded===total){progress(78,'Verifying flight data');return}
     const value=5+Math.floor(72*loaded/total)
     if(value===last){watchTransfer();return}

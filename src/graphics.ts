@@ -29,14 +29,14 @@ import {wormholeLens,type LensFrame} from './wormholes/lens.ts'
 import {innerGlass} from './laminate.ts'
 import {angles,initialPose} from './attitude.ts'
 import {setExterior} from './pointing.ts'
-export function graphics(canvas:HTMLCanvasElement,flight:Flight){
+export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false){
   const render=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
   render.autoClear=false
   render.shadowMap.enabled=true
   render.shadowMap.type=T.PCFShadowMap
   render.toneMapping=T.ACESFilmicToneMapping
   render.toneMappingExposure=1.13
-  let space=world()
+  let space=world(firstEarth)
   const post=optics(render),secondary=optics(render,true),lensEffect=wormholeLens(render)
   const cut=changeover(render,()=>{
     if(active.solar)return false

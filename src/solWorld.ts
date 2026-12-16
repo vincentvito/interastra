@@ -58,12 +58,22 @@ async function loadStorm(){
   tex.generateMipmaps=true;tex.needsUpdate=true
   return tex
 }
-export function world(){
+export function world(firstEarth=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.51,42000)
   const sky=createSky(scene,()=>profile)
-  const loader=new T.TextureLoader()
-  function load(name:string,ready?:(t:T.Texture<HTMLImageElement>)=>void){
-    const tex=loader.load('/maps/'+name,ready)
+  const loader=new T.ImageLoader()
+  const deferred:(()=>void)[]=[]
+  const essential:Promise<boolean>[]=[sky.catalogue]
+  function load(name:string,local=true){
+    const tex=new T.Texture<HTMLImageElement>()
+    const start=(done?:(ok:boolean)=>void)=>loader.load('/maps/'+name,image=>{
+      tex.image=image
+      tex.needsUpdate=true
+      done?.(true)
+    },undefined,()=>done?.(false))
+    if(!firstEarth)start()
+    else if(local)essential.push(new Promise(resolve=>start(resolve)))
+    else deferred.push(()=>start())
     if(name.endsWith('clouds.jpg')){tex.format=T.RedFormat;tex.wrapT=T.RepeatWrapping}
     tex.wrapS=T.RepeatWrapping;tex.anisotropy=6
     return tex
@@ -81,7 +91,7 @@ export function world(){
 
   const cloudSteps={value:12},cloudExtra={value:0},mist={value:weatherVolume()},motion={value:new T.Vector3()}
   const clouds={value:load('clouds.jpg')},night={value:load('2k_earth_nightmap.jpg')}
-  const tex=bodies.map(b=>load(b.texture.slice(6)))
+  const tex=bodies.map((b,i)=>load(b.texture.slice(6),i===0||i===2))
   const time={value:0},storm={value:new V()},weather={value:0}
   let weatherStart=-Infinity
   // The giant planets use the surface-detail sampler for a shared jet
@@ -131,13 +141,29 @@ export function world(){
   const orients=ids.map(i=>basis(i,0))
   let last=-Infinity
   // Keep the inexpensive storm profile and the overview textures throughout.
-  void loadStorm().then(tex=>{stormMap.value=tex}).catch(()=>console.warn('Using procedural storm'))
+  essential.push(loadStorm().then(tex=>{stormMap.value=tex;return true},()=>{
+    console.warn('Using procedural storm')
+    return false
+  }))
+  // Only delay off-screen worlds on a fresh Earth launch. Map requests,
+  // slow connections, and failed textures must all release the queue.
+  let timeout:number|undefined
+  function loadRest(){
+    clearTimeout(timeout)
+    for(const start of deferred.splice(0))start()
+  }
+  const opening=firstEarth?Promise.all(essential).then(results=>{
+    loadRest()
+    return results.every(Boolean)
+  }):undefined
+  if(firstEarth)timeout=window.setTimeout(loadRest,8000)
   let effect=1,rush=0,crest=0
-  return {scene,camera,tex,clouds,night,cloudSteps,cloudExtra,transmission:sky.transmission,
+  return {scene,camera,tex,clouds,night,opening,loadRest,cloudSteps,cloudExtra,transmission:sky.transmission,
     ready:(i:number)=>!!tex[i].image?.width,
     unbind:aurora.unbind,
     render(renderer:T.WebGLRenderer){renderer.render(scene,camera);aurora.composite(renderer,camera)},
     dispose(){
+      clearTimeout(timeout);deferred.length=0
       aurora.unbind()
       cities.stop()
       coast.dispose()

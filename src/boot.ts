@@ -2,6 +2,19 @@ import './style.css'
 import {metrics} from './analytics.ts'
 import {status,failedGraphics,orbitProgress,progress} from './status.ts'
 import {orbitFile} from './orbitFile.ts'
+import {journeyKey} from './universe/session.ts'
+
+// Match Three's anonymous image requests. Leave the first network slots to
+// the module graph and orbit pack. Don't warm Earth over a different save.
+function preloadEarth(){
+  try{if(localStorage.getItem(journeyKey('sol')))return}catch{return}
+  for(const name of ['blue/overview.jpg','2k_earth_nightmap.jpg']){
+    const link=document.createElement('link')
+    link.rel='preload';link.as='image';link.crossOrigin='anonymous'
+    link.fetchPriority='low';link.href='/maps/'+name
+    document.head.append(link)
+  }
+}
 
 const worlds=document.getElementById('recover-worlds')!
 async function library(pick?:string){
@@ -64,8 +77,14 @@ async function start(){
     }finally{cancel.hidden=true}
   }
   try{
-    const series=preview?undefined:orbitFile(orbitProgress()).catch(()=>{throw Error('ephemeris')})
-    await Promise.all([series,import('./main.ts')])
+    const series=preview?undefined:orbitFile(orbitProgress()).then(data=>{
+      performance.mark('flight.orbits')
+      metrics.phase(Number.isFinite(data.until)?'compact':'archive')
+      if(performance.getEntriesByName('flight.orbit-fallback').length)metrics.fallback()
+    }).catch(()=>{throw Error('ephemeris')})
+    const game=import('./main.ts')
+    if(!preview)preloadEarth()
+    await Promise.all([series,game])
   }catch(e){
     if(e instanceof Error&&e.message==='Saved destination unavailable')return
     if(e instanceof Error&&/WebGL context/i.test(e.message)){metrics.failure('graphics');failedGraphics();return}

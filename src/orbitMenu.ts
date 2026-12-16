@@ -1,3 +1,4 @@
+import {metrics} from './analytics.ts'
 import './orbitMenu.css'
 import {donationCopy,donationOptions} from './donations.ts'
 
@@ -65,6 +66,8 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
     link.target='_blank'
     link.rel='noopener noreferrer'
     link.dataset.tier=option.id
+    link.addEventListener('click',()=>metrics.donate(option.id))
+    link.addEventListener('auxclick',e=>{if(e.button===1)metrics.donate(option.id)})
     link.setAttribute('aria-label',`${option.action} via Stripe in a new tab`)
     link.innerHTML=`
       <span><strong>${option.label}</strong><small>${option.description}</small></span>
@@ -74,6 +77,7 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
   let directDonate=false
   function showDonate(open:boolean,direct=false){
     directDonate=open&&direct
+    if(open&&donateSection.hidden)metrics.donate(direct?'cockpit':'menu')
     nav.hidden=open
     donateSection.hidden=!open
     donateBack.hidden=directDonate

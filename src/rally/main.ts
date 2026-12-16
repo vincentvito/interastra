@@ -1,3 +1,4 @@
+import {metrics} from '../analytics.ts'
 import {AudioBus} from './sound.ts'
 import {Attempt,Replay,finish,advice,lineCue} from './session.ts'
 import {tick,degrees} from './physics.ts'
@@ -150,6 +151,7 @@ function start(assisted=true,kind:Start=state==='title'||state==='help'||raceMod
   turboPending=false
   audio.ready()
   scene.trail.reset()
+  metrics.game('gameStart',moonshot?'moonshot':'moon-rally')
   const seed=Math.floor(Math.random()*2**32)
   // Retry the same field after a crash. A fresh start or a completed jump
   // shuffles the course. Never move obstacles underneath an active run.
@@ -351,6 +353,7 @@ function controller(){
 window.addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 function result(chime=true){
+  if(chime)metrics.game('gameFinish',moonshot?'moonshot':'moon-rally')
   const r=run.rover,status=run.result!
   if(run instanceof Moonshot){
     if(chime&&(!Number.isFinite(best)||r.range>best)){

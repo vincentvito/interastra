@@ -13,8 +13,7 @@ type Segment={
   origin:number,start:number,step:number,order:number,count:number,
   unit:number,values:Float64Array|Int32Array|Int16Array
 }
-async function open(){
-  const {bytes,from,until}=await ephemerisData()
+function open({bytes,from,until}:Awaited<ReturnType<typeof ephemerisData>>){
   const header=new Float64Array(bytes)
   if(header[0]!==440||header[3]!==16)throw Error('ephemeris')
   const segments=new Map<number,Segment>()
@@ -25,13 +24,21 @@ async function open(){
   }
   return {segments,begin:header[1],end:header[2],from,until}
 }
-const {segments,begin,end,from,until}=await open().catch(()=>{throw Error('ephemeris')})
+let {segments,begin,end,from,until}=await Promise.resolve(ephemerisData()).then(open).catch(()=>{throw Error('ephemeris')})
+
+// Swap all sixteen segment views together. Overlapping records are identical,
+// so existing interpolated positions and velocities stay valid.
+export function extendSeries(series:Awaited<ReturnType<typeof ephemerisData>>){
+  const next=open(series)
+  if(next.begin!==begin||next.end!==end||next.from>from||next.until<until)throw Error('ephemeris')
+  segments=next.segments;from=next.from;until=next.until
+}
 
 // Use a year at each edge for a smooth transition to the long-range model.
 // Position and velocity remain continuous if a saved flight crosses an edge.
 const seam=364*86400
 export function coverage(utc:number){
-  // Only the verification Worker embeds a finite subset. Never interpret a
+  // The startup pack and verification Worker have finite spans. Never treat a
   // missing record there as permission to use the long-range approximation.
   if(utc<from||utc>=until)throw RangeError('Outside the verification ephemeris')
   const t=utc-shift

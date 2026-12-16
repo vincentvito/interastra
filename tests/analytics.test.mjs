@@ -69,3 +69,24 @@ test('Private signing material is excluded from the dashboard template',async()=
   assert.match(template,/const key=\/\*PRIVATE_KEY\*\/null/)
   assert.doesNotMatch(template,/BEGIN PRIVATE KEY|<script src=/)
 })
+
+test('New events accept only coarse milestones, bounded times and fixed destinations',()=>{
+  for(const row of [['step','open'],['step','map'],['step','resume'],['step','arrived'],['firstTarget','Moon'],['firstTarget','Other system'],
+    ['exit','loading'],['phase','compact',784],['phase','scenery',600000],['cancel','replan'],['donate','custom'],
+    ['wormhole','crossed'],['gameStart','moonshot'],['gameFinish','saturn-run']])assert.ok(validate(row))
+  for(const row of [['step','map','id'],['firstTarget','User planet'],['phase','unknown',200],['phase','build',-1],['phase','scenery',600001],
+    ['phase','compact',1.1],['gameStart','other'],['exit','other'],['donate','five',42],['wormhole','file']])assert(!validate(row))
+})
+test('Successful load timing bands and automated traffic stay separate from page referrers',async()=>{
+  const out=[],env=bind(out)
+  for(const [ms,band] of [[0,'under2'],[2000,'2to4'],[4000,'4to7'],[7000,'7to10'],[10000,'7to10'],[10001,'10to20'],[20001,'over20']]){
+    await worker.fetch(post(['ready','solar',ms]),env)
+    assert.equal(out.at(-1).blobs[5],band)
+    assert.deepEqual(out.at(-1).doubles,[ms,0,0])
+  }
+  for(const ua of ['HeadlessChrome/159.0','Playwright','Googlebot/2.1']){
+    await worker.fetch(post(['step','open'],{'user-agent':ua}),env)
+    assert.equal(out.at(-1).blobs[3],'check')
+    assert(!JSON.stringify(out.at(-1)).includes(ua))
+  }
+})

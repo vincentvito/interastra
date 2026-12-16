@@ -21,7 +21,7 @@ export function rings(){
   if(!survey)throw Error('The Voyager ring profile belongs to the Solar System.')
   return survey.rings()
 }
-export function world(){
-  return active.solar?survey!.world():generated!.world()
+export function world(firstEarth=false){
+  return active.solar?survey!.world(firstEarth):generated!.world()
 }
 export type Scenery=ReturnType<typeof world>

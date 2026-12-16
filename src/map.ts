@@ -1,3 +1,4 @@
+import {metrics} from './analytics.ts'
 import {chartCourse,fitCourse,currentRoute,splitCourse,fitsPair,orbitalPath} from './chartCourse.ts'
 import {passFor,passes,passFrame,coordinates} from './passes.ts'
 import {blockedBy} from './pointing.ts'
@@ -499,6 +500,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
       rail.scrollLeft=button.offsetLeft+button.offsetWidth-rail.clientWidth
   }
   function select(i:number){
+    metrics.target(system.solar?bodies[i].name:undefined)
     sound('select')
     if(local&&!member(i))frame(false)
     if(system.solar&&!local&&i===moon&&selected===moon)frame(true)
@@ -566,6 +568,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     if(observed!==f.trip){refresh();return}
     const origin=f.anchor
     if(!preview?.valid||!f.engage(f.plan(selected,limit,band(),chosen()))){refresh();return}
+    if(observed)metrics.cancel('replan')
     sound();close(true,origin??undefined)
   }
   function centerShip(){

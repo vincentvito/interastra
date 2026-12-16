@@ -1,3 +1,4 @@
+import {metrics} from '../analytics.ts'
 import {speedLimit} from './motion.ts'
 import {Run,step,clamp,daySeed,sector,sectors,survivalTime} from './course.ts'
 import {stage} from './scene.ts'
@@ -139,6 +140,7 @@ function start(){
   target.x=target.y=accumulator=toastUntil=recordUntil=0
   transition=fromTitle&&!reduce.matches?1:0
   show('flying')
+  metrics.game('gameStart','saturn-run')
   audio.unlock();audio.cue('start')
   text('hint',hint())
 }
@@ -152,6 +154,7 @@ function resume(){
   audio.unlock()
 }
 function result(){
+  metrics.game('gameFinish','saturn-run')
   try{
     const value=Number(localStorage.getItem(recordKey))
     if(Number.isFinite(value))best=Math.max(value,best)
