@@ -1,6 +1,7 @@
 import {metrics} from './analytics.ts'
 import './orbitMenu.css'
 import {donationCopy,donationOptions} from './donations.ts'
+import {experiences,type Experience} from './experiences.ts'
 
 const arrow=`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 10h16m-7-7 7 7-7 7"/></svg>`
 const externalArrow=`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 16 16 4M5 4h11v11"/></svg>`
@@ -11,9 +12,14 @@ interface Controls {
   switchView:()=>void
   exterior:()=>void
   worlds:()=>void
+  experiences?:{
+    orbit:()=>string|undefined
+    available:(id:string)=>boolean
+    choose:(item:Experience)=>void
+  }
 }
 
-export function orbitMenu({release,switchView,exterior,worlds}:Controls){
+export function orbitMenu({release,switchView,exterior,worlds,experiences:activities}:Controls){
   document.body.classList.add('orbit-home')
   const tools=document.createElement('div')
   tools.id='flight-tools'
@@ -42,9 +48,16 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
     <nav aria-label="Destinations">
       <button type="button" id="orbit-menu-flight" aria-current="page">FLIGHT</button>
       <button type="button" id="orbit-menu-worlds">WORLDS</button>
+      <button type="button" id="orbit-menu-experiences" aria-controls="experiences">EXPERIENCES</button>
       <a href="/creator/">CREATOR</a>
       <button type="button" id="orbit-menu-donate" aria-controls="donate">${heart}<span>DONATE</span></button>
     </nav>
+    <section id="experiences" aria-labelledby="experiences-title" hidden>
+      <header>
+        <button type="button" aria-label="Back to main menu">${arrow}</button>
+        <h2 id="experiences-title" tabindex="-1">EXPERIENCES</h2>
+      </header>
+    </section>
     <section id="donate" aria-labelledby="donate-title" hidden>
       <header>
         <button type="button" id="donate-back" aria-label="Back to main menu">${arrow}</button>
@@ -55,10 +68,14 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
       <p class="donate-note">${donationCopy.note}</p>
     </section>`
   const nav=menu.querySelector('nav')!
+  const browse=menu.querySelector<HTMLButtonElement>('#orbit-menu-experiences')!
   const donateTrigger=menu.querySelector<HTMLButtonElement>('#orbit-menu-donate')!
+  const list=menu.querySelector<HTMLElement>('#experiences')!
   const donateSection=menu.querySelector<HTMLElement>('#donate')!
   const donateOptionsBox=donateSection.querySelector<HTMLElement>('.donate-options')!
+  const title=list.querySelector('h2')!
   const donateTitle=donateSection.querySelector('h2')!
+  const back=list.querySelector('button')!
   const donateBack=donateSection.querySelector<HTMLButtonElement>('#donate-back')!
   for(const option of donationOptions){
     const link=document.createElement('a')
@@ -74,21 +91,65 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
       <span class="action">${option.action}</span>${externalArrow}`
     donateOptionsBox.append(link)
   }
+  browse.hidden=!activities
+  const rows=activities?experiences.map((item:Experience)=>{
+    const row=document.createElement('button')
+    row.type='button'
+    row.dataset.id=item.body
+    row.dataset.experience=item.key
+    row.innerHTML=`
+      <svg class="place" viewBox="0 0 56 56" aria-hidden="true">${item.icon}</svg>
+      <span>${item.key==='earthrise'?'<span class="featured">First flight</span>':''}<strong>${item.title}</strong><small>${item.description}</small></span>
+      <span class="action"></span>${arrow}`
+    row.onclick=()=>{
+      menu.close()
+      metrics.experience(item.key)
+      activities.choose(item)
+    }
+    list.append(row)
+    return {item,row,action:row.querySelector<HTMLElement>('.action')!}
+  }):[]
+  function refreshExperiences(){
+    if(list.hidden||!activities)return
+    const orbit=activities.orbit()
+    for(const {item,row,action} of rows){
+      row.hidden=!activities.available(item.body)
+      const localAction=orbit===item.body?item.here:undefined
+      action.textContent=localAction??'Open map'
+      action.classList.toggle('local',!!localAction)
+    }
+  }
   let directDonate=false
+  function showExperiences(open:boolean){
+    directDonate=false
+    nav.hidden=open
+    list.hidden=!open
+    donateSection.hidden=true
+    menu.scrollTop=0
+    refreshExperiences()
+    if(open){metrics.experience('menu');title.focus()}
+    else if(menu.open)browse.focus()
+  }
   function showDonate(open:boolean,direct=false){
     directDonate=open&&direct
     if(open&&donateSection.hidden)metrics.donate(direct?'cockpit':'menu')
     nav.hidden=open
+    list.hidden=true
     donateSection.hidden=!open
     donateBack.hidden=directDonate
     menu.scrollTop=0
     if(open)donateTitle.focus()
     else if(menu.open)donateTrigger.focus()
   }
+  browse.onclick=()=>showExperiences(true)
   donateTrigger.onclick=()=>showDonate(true,false)
+  back.onclick=()=>showExperiences(false)
   donateBack.onclick=()=>showDonate(false)
   menu.oncancel=event=>{
-    if(!donateSection.hidden&&!directDonate){
+    if(!list.hidden){
+      event.preventDefault()
+      showExperiences(false)
+    }else if(!donateSection.hidden&&!directDonate){
       event.preventDefault()
       showDonate(false)
     }
@@ -108,6 +169,7 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
     trigger.setAttribute('aria-expanded','true')
   }
   menu.onclose=()=>{
+    showExperiences(false)
     showDonate(false)
     trigger.setAttribute('aria-expanded','false')
   }
@@ -130,7 +192,8 @@ export function orbitMenu({release,switchView,exterior,worlds}:Controls){
     showDonate(true,true)
   }
   return {
-    menu,tools,openDonate,
+    menu,tools,refreshExperiences,openDonate,
+    localGames(solar:boolean){browse.hidden=!activities||!solar},
     update(started:boolean,inside:boolean){
       camera.hidden=!started
       label.textContent=inside?'Exterior':'Cockpit'

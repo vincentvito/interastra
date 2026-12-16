@@ -23,6 +23,10 @@ The private dashboard filters every section by device. Today is partial and Yest
 
 Release the analytics Worker with its existing bindings before the site so new event types are accepted. The template can display earlier reports. Run `node tools/phase1-check.mjs trip ../trip` and `node tools/phase1-check.mjs edges ../edges` after building. The checks intercept the entire official origin in Playwright, use both local Workers, and block external navigation. Add `webkit` after the output directory to switch engines.
 
+## Earthrise and Experiences
+
+Each main game page can report one cockpit suggestion, one preview from the suggestion or list, one Earthrise engagement, one arrival on that pass and one opening of the Moon games dialog in that orbit. A pilot can choose the pass manually or resume an existing trip, so these counts are independent. The Experiences list records opens and selections, including repeats. No save identifiers, live positions or player-entered names are sent.
+
 ## Operations
 
 Run the ordinary frontend build and tests in the repository root. Deploy only the static output with the contents of public/_headers. See [manual Web Analytics setup](https://developers.cloudflare.com/web-analytics/get-started/) for changing the site token. Keep the dashboard, keys and server code outside the asset manifest.

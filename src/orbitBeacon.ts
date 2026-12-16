@@ -64,13 +64,12 @@ export function orbitBeacon(hull:T.Group,hitsGlass:(ray:T.Raycaster)=>boolean){
   document.body.append(link,moon,menu)
   const ray=new T.Raycaster(),point=new T.Vector3(),screen=new T.Vector3(),inverse=new T.Quaternion()
   function hide(){
+    // The menu also opens from Experiences when the beacon is out of view.
     if(!link.hidden)link.hidden=true
     if(!moon.hidden)moon.hidden=true
-    if(menu.open)menu.close()
   }
   function draw(place:GameOrbit,attitude:T.Quaternion,eye:T.PerspectiveCamera,seat:boolean,ref:T.Quaternion){
     const lunar=place==='sol.moon',button=lunar?moon:link
-    if(!lunar&&menu.open)menu.close()
     if(menu.open)return
     const bearing=seat?Math.min(.485,eye.aspect*.34):.325
     const elevation=seat?.323:eye.aspect<.78?.51:.36
@@ -93,6 +92,6 @@ export function orbitBeacon(hull:T.Group,hitsGlass:(ray:T.Raycaster)=>boolean){
     button.style.transform='translate3d('+Math.round(left)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
     if(button.hidden)button.hidden=false
   }
-  function dispose(){hide();link.remove();moon.remove();menu.remove()}
+  function dispose(){hide();menu.close();link.remove();moon.remove();menu.remove()}
   return {link,moon,menu,hide,draw,dispose}
 }

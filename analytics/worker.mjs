@@ -3,6 +3,8 @@ const root = 'https://interastra.online'
 const places=['Earth','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Bennu','Other system']
 const games=['saturn-run','moon-rally','moonshot']
 const allowed = {
+  earthrise:['offered','preview','engaged','arrived','games'],
+  experience:['menu','earthrise','lunar','rings','storm','lights','bennu'],
   fallback:['archive'],phase:['compact','archive','build','scenery'],
   step:['open','new','resume','map','engaged','arrived'],
   firstTarget:places,exit:['loading','before-boarding'],cancel:['takeover','replan','reset'],

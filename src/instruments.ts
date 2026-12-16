@@ -277,25 +277,39 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
       font(m,(s.touchAudio?'':'O  ')+mode+' ›',947,146,mode.length>9?29:33,amber,540,'center',true)
     }
     line(m,653,173,1097)
-    const rangeLabel=deep?(active.solar?'SUN RANGE':'FRAME RANGE'):b.type==='black-hole'?'ABOVE HORIZON':'ALTITUDE'
-    const compact=s.touchAudio&&innerHeight<520
-    font(m,trip?'ORBIT IN':rangeLabel,655,compact?208:222,30,ice,450,'left',true)
-    const altitude=range-b.radius
-    const reading=trip?duration(f.remaining):deep?(active.solar?reference.solarDistance.toFixed(3)+' AU':short(f.position.length())):
-      altitude<1?(altitude*1000).toFixed(0)+' m':short(altitude)
-    font(m,reading,651,compact?267:286,reading.length>11?46:54,chalk,520,'left',false,449)
     const rate=reference?.velocity.length()??f.velocity.clone().sub(motion(i,f.t)).length()
-    if(s.touchAudio){
-      // Match the flight computer during a transfer. In orbit use the same
-      // local velocity as the regular km/s readout.
-      font(m,lightPercent(trip?f.velocity.length():rate),653,compact?352:347,compact?78:55,amber,540,'left',true,compact?450:393)
-    }else if(track){
-      font(m,speed(rate),655,338,38,'#acc2cf',460,'left',false,235)
-      // Travel along the current circular path, measured from insertion.
-      const distance=Math.max(0,dt)*Math.sqrt(bodies[track.body].mu/track.radius)
-      const tripKm=!active.solar&&distance<1?Math.round(distance*1000)+' m':distance<100?distance.toFixed(1)+' km':short(distance)
-      font(m,'+'+tripKm,1096,338,tripKm.length>9?29:34,ice,480,'right',true,195)
-    }else font(m,trip?short(range)+'  range':speed(rate)+(deep?'  ·  '+frameName:''),655,338,38,'#acc2cf',460,'left',false,442)
+    const compact=s.touchAudio&&innerHeight<520
+    const offer=s.firstFlight&&track&&b.id==='sol.earth'
+    if(offer){
+      // A single key on the existing navigation display. Preserve the
+      // globe, attitude and map controls, and move live telemetry below it.
+      m.fillStyle='#2b2925'
+      m.beginPath();m.roundRect(650,186,452,173,16);m.fill()
+      m.strokeStyle='#ffba6899';m.lineWidth=2.8;m.stroke()
+      font(m,'FIRST FLIGHT',674,229,30,amber,550,'left',true)
+      font(m,'Earthrise',671,290,55,chalk,560)
+      font(m,'Moon  ·  ~'+s.firstFlight+' s',674,335,32,'#c0d5e3',480)
+      m.strokeStyle=amber;m.lineWidth=5.5;m.lineJoin='round'
+      m.beginPath();m.moveTo(1037,253);m.lineTo(1056,272);m.lineTo(1037,291);m.stroke()
+    }else{
+      const rangeLabel=deep?(active.solar?'SUN RANGE':'FRAME RANGE'):b.type==='black-hole'?'ABOVE HORIZON':'ALTITUDE'
+      font(m,trip?'ORBIT IN':rangeLabel,655,compact?208:222,30,ice,450,'left',true)
+      const altitude=range-b.radius
+      const reading=trip?duration(f.remaining):deep?(active.solar?reference.solarDistance.toFixed(3)+' AU':short(f.position.length())):
+        altitude<1?(altitude*1000).toFixed(0)+' m':short(altitude)
+      font(m,reading,651,compact?267:286,reading.length>11?46:54,chalk,520,'left',false,449)
+      if(s.touchAudio){
+        // Match the flight computer during a transfer. In orbit use the same
+        // local velocity as the regular km/s readout.
+        font(m,lightPercent(trip?f.velocity.length():rate),653,compact?352:347,compact?78:55,amber,540,'left',true,compact?450:393)
+      }else if(track){
+        font(m,speed(rate),655,338,38,'#acc2cf',460,'left',false,235)
+        // Travel along the current circular path, measured from insertion.
+        const distance=Math.max(0,dt)*Math.sqrt(bodies[track.body].mu/track.radius)
+        const tripKm=!active.solar&&distance<1?Math.round(distance*1000)+' m':distance<100?distance.toFixed(1)+' km':short(distance)
+        font(m,'+'+tripKm,1096,338,tripKm.length>9?29:34,ice,480,'right',true,195)
+      }else font(m,trip?short(range)+'  range':speed(rate)+(deep?'  ·  '+frameName:''),655,338,38,'#acc2cf',460,'left',false,442)
+    }
     line(m,655,373,1097)
     font(m,s.touchAudio?'MAP ›':'N / MAP',653,436,39,amber,550,'left',true)
     const edge=s.touchAudio&&!compact?1048:1095
@@ -305,7 +319,9 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
     }else font(m,s.touchAudio?'HELP':'?  HELP',edge,436,29,ice,490,'right',true)
     for(let k=0;k<5;k++)line(m,38,41+k*10,k%2?103:136,k===1?amber:'#496272',k===1?3:2)
     for(let k=0;k<5;k++)line(m,37,424+k*7,69-k*4,k<2?amber:'#63727e',3)
-    if(s.touchAudio)font(m,trip?short(range)+'  range':speed(rate),105,450,31,ice,490,'left',true,495)
+    if(s.earthrise)font(m,s.earthrise==='verified'?'EARTHRISE  ·  TIME VERIFIED':'EARTHRISE  ·  LUNAR ORBIT',88,448,31,amber,540,'left',true,526)
+    else if(offer)font(m,short(range-b.radius)+'  ·  '+speed(rate),94,448,30,ice,490,'left',true,505)
+    else if(s.touchAudio)font(m,trip?short(range)+'  range':speed(rate),105,450,31,ice,490,'left',true,495)
     else font(m,clock(f.t)+' Z',105,446,23,'#92a5ae',430,'left',true)
     nav.texture.needsUpdate=true
   }

@@ -382,7 +382,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
       p.peak<limit*.99?'Braking limits peak speed on this leg':'Includes braking and orbit entry'
     const invalid=change&&p.reason.startsWith('Already')?passes[selected].length?'Select another orbit or pass':'Select another orbit':p.reason
     write('#planhint',p.valid?hint+(atlas&&site?.region?' · '+coordinates(site.region):''):invalid)
-    write('.kicker',active?'Autopilot  ·  '+f.phase:f.trip?'Replace active route':'Flight plan')
+    write('.kicker',active?'Autopilot  ·  '+f.phase:f.trip?'Replace active route':system.solar&&site?.id==='earthrise'?'Earthrise':'Flight plan')
     get<HTMLButtonElement>('#engage').disabled=!p.valid
     if(!course||course.route!==p||course.local!==scope())course=chartCourse(p,scope())
     if(atlas&&!local&&observed&&!active){

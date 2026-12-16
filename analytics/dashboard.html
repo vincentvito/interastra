@@ -188,6 +188,15 @@ function draw(){
     ranking('Orbit data','Successful verifications',[
       ['Startup pack',count(rows,'phase','compact')],['Full archive',count(rows,'phase','archive')],['Recovered after retry',count(rows,'fallback','archive')]])
   }
+  if(count(rows,'earthrise')||count(rows,'experience')){
+    const n=label=>count(rows,'earthrise',label)
+    ranking('Earthrise','Once per page. Other routes to the Moon can skip steps.',[
+      ['Suggested in cockpit',n('offered')],['Previewed from suggestion or menu',n('preview')],
+      ['Engaged Earthrise pass',n('engaged')],['Arrived on pass',n('arrived')],['Opened games in orbit',n('games')]])
+    ranking('Experiences','Menu opens and choices, including repeats',group('experience',s=>({
+      menu:'Opened list',earthrise:'Earthrise',lunar:'Moon games',rings:'Saturn Run',storm:'Great Red Spot',
+      lights:'Northern lights',bennu:'Visiting Bennu'})[s]||s))
+  }
   if(measured)ranking('First frame distribution','Successful loads with timing bands',distribution)
   if(opens||count(rows,'gameStart')||count(rows,'gameFinish')||count(rows,'donate')){
     ranking('Game starts','Includes retries',group('gameStart'))

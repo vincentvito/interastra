@@ -11,7 +11,7 @@ export interface Preferences {
   music:boolean
 }
 export const defaultAudio:Preferences={level:.60,speech:true,voice:'',music:false}
-export type Cue='key'|'switch'|'throttle'|'start'|'open'|'course'|'approach'|'orbit'|'alert'|'reply'|'select'|'adjust'|'close'|'brake'|'soundCheck'|'gate'|'tunnel'
+export type Cue='key'|'switch'|'throttle'|'start'|'open'|'course'|'approach'|'orbit'|'alert'|'reply'|'select'|'adjust'|'close'|'brake'|'soundCheck'|'gate'|'tunnel'|'earthrise'
 const at=(param:AudioParam,target:number,t:number,ramp=.16)=>param.setTargetAtTime(target,t,ramp)
 
 // The oscillators and filtered noise share one master. Fans are filtered
@@ -205,6 +205,16 @@ function mix(ctx:AudioContext,mobile:boolean){
   let detent=-1
   function cue(which:Cue){
     const t=ctx.currentTime+.004
+    if(which==='earthrise'){
+      // Resolve the normal orbital chime slowly over the approach. The
+      // longer harmony follows the music bus and its independent preference.
+      for(const [i,hz] of [329.63,440,554.37,659.26].entries()){
+        const side=(i-1.5)*.22
+        ping(hz,.052,t+i*.31,.055,2.15,keys,side)
+        ping(hz/2,.033,t+i*.53,.86,5.2,music,-side)
+      }
+      return
+    }
     if(which==='gate'){
       for(const side of [-1,1]){
         ping(164.81+side*.4,.063,t,.46,2.9,keys,side*.48,1.5)

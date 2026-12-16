@@ -57,7 +57,7 @@ const html=`
       <p>The original record is still here. This flight is temporary. Download a copy for recovery, or confirm a reset below to save a fresh orbit.</p>
       <button id="download-save">Download original record</button>
     </aside>
-    <p class="opening">Press <kbd>N</kbd> or touch the middle display. Choose the Moon and select Earthrise under Pass. Set a speed ceiling, then engage autopilot. Time keeps moving while you plan.</p>
+    <p class="opening">Try <b>Menu → Experiences → Earthrise</b>. Check the Moon pass on the map and engage autopilot when ready. For any other flight, press <kbd>N</kbd> or touch the middle display. Time keeps moving while you plan.</p>
     <div class="bindings">
       <div>
         <span><b>N</b>Navigation map</span><span><b>C</b>Switch view</span>

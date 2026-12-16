@@ -6,12 +6,12 @@
 
 Interastra is an open-source, real-time space simulator. You fly Meridian, a civilian exploration ship. Set a course on the cockpit map and watch a planet come up over the windscreen. Switch to the exterior view to see the ship in orbit.
 
-The homepage opens on the exterior of Meridian in Earth orbit or at your saved position. Click the exterior to board and click the windshield to switch back. Drag to move the camera. After boarding on desktop, the camera button beside **Menu** switches views even when you're looking away from the windshield. **Menu** gives you access to Flight, the Worlds navigation map and Creator.
+The homepage opens on the exterior of Meridian in Earth orbit or at your saved position. Click the exterior to board and click the windshield to switch back. Drag to move the camera. After boarding on desktop, the camera button beside **Menu** switches views even when you're looking away from the windshield. **Menu** gives you access to Flight, the Worlds navigation map, Experiences and Creator.
 
 ## First flight
 
 1. Open the [Solar System](https://interastra.online/play/) and choose **Enter Cockpit**.
-2. Press **N** or tap the middle display. Pick the Moon, an orbit and a speed ceiling. Check the arrival time and choose **Engage autopilot**.
+2. On a fresh start, tap **Earthrise** on the middle display or press **N** while the suggestion is visible. The cockpit map previews a pass 180 km above the Moon. Edit the plan or choose **Engage autopilot** to fly. To skip the suggestion, press **Esc** or wait 45 seconds.
 3. Press **C** for the ship-relative view, **Enter** for the flight computer, **M** for sound and **?** for the pilot guide. The clock keeps running during flight planning.
 
 ## Keyboard flight
@@ -32,6 +32,12 @@ Finish an active autopilot course first, or close the chart and press **Brake (X
 With the [timing service](verification/README.md) running, the flight computer shows **Server timing active** for Solar System trips that start in orbit. Once the server confirms the elapsed time, it shows **Travel time verified**. Keep flying if the service is unavailable. Manual flight, courses changed in transit and installed worlds remain local.
 
 Use a recent desktop browser with WebGL 2 and hardware acceleration. Landscape touch controls are experimental. A cold Solar System visit loads approximately 26 MB. Automatic rendering targets 30 FPS. The web edition uses smaller textures, the original Meridian hull and synthesized audio. Optional speech depends on device support.
+
+## Experiences
+
+Open **Menu → Experiences** in the Solar System. Choose **Earthrise**, **Moon games**, **Saturn Run**, **Great Red Spot** or **Northern lights**. **Open map** previews an editable route. Closing it keeps your current course. Only the cockpit map can engage autopilot.
+
+At Earthrise, give the view a few seconds. The flight computer confirms arrival while Earth appears above the lunar horizon. In lunar orbit, **Choose game** offers Moon Rally and Moonshot. In Saturn orbit, **Play now** launches Saturn Run.
 
 ## Games in orbit
 

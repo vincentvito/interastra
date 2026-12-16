@@ -26,6 +26,7 @@ import {navigation} from './map.ts'
 import {duration,speed} from './format.ts'
 import {audio,secondsSpoken,type Cue} from './sound.ts'
 import {panel,type Dialog} from './panel.ts'
+import {earthrise,invitation} from './experiences.ts'
 import {orbitMenu} from './orbitMenu.ts'
 import {gameOrbit,type GameOrbit} from './orbitAccess.ts'
 import type {Instruction} from './companion.ts'
@@ -96,7 +97,7 @@ if('opening' in g.space){
 const timer=new RouteTimer(clock,f,notice=>{
   if(!pilot.check())return
   save()
-  if(notice&&!interrupted&&!document.hidden)message((f.anchor?bodies[f.anchor.body].name+'  ·  ':'')+notice,3600)
+  if(notice&&!interrupted&&!document.hidden&&!duringEarthrise())message((f.anchor?bodies[f.anchor.body].name+'  ·  ':'')+notice,3600)
 })
 const keys=flightControls(),ray=new T.Raycaster()
 const seat=seatResponse()
@@ -109,6 +110,20 @@ let started=false,tracking=!active.solar,free=false,announced=false,canSave=true
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const handheld=matchMedia('(pointer:coarse), (any-pointer:coarse) and (max-width:1180px)')
 const inception=f.t
+const intro=invitation()
+let earthriseMoment=-Infinity
+function duringEarthrise(){
+  return active.solar&&f.anchor?.pass===earthrise.pass&&f.anchor.start===earthriseMoment&&f.t-earthriseMoment<9
+}
+function dismissIntro(){
+  intro.dismiss()
+  settings.firstFlight=undefined
+  canvas.removeAttribute('aria-description')
+}
+function firstSuggestion(){
+  return firstEarth&&!resumed&&started&&v.inside&&!settings.hidden&&currentOrbit()==='sol.earth'&&
+    !portal.active&&!nav.isOpen()&&!dialog.isOpen()&&!controls.menu.open&&!document.hidden
+}
 let trackingShot=true,following=false,customZoom=false,watching:number|undefined
 let lastSaved=0,stamp=clock.now(),since=performance.now(),noticeTimer=0
 const sound=audio(v,handheld.matches)
@@ -176,6 +191,7 @@ function buildChart(reuse?:T.WebGLRenderer){
       portal.end()
       timer.clear()
       metrics.course(active.solar?bodies[f.trip!.body].name:undefined)
+      if(active.solar&&f.trip!.destination.pass===earthrise.pass)metrics.earthrise('engaged')
       arrivalTurn=true;watching=undefined;tracking=true;announced=false;wasFlying=true;free=false;sound.stopVoice();sound.cue('course')
       const p=f.trip!
       departure=departureCourse(p,g.attitude)
@@ -203,6 +219,7 @@ function buildChart(reuse?:T.WebGLRenderer){
 }
 let nav=buildChart()
 function systemLabel(){
+  controls.localGames(active.solar)
   if(isolated)return
   sessionTag.hidden=active.solar||settings.hidden
   sessionTag.textContent=active.solar?'':active.name+'  ·  '+active.classification
@@ -342,6 +359,7 @@ function command(action:Instruction){
   save()
 }
 function resetFlight(){
+  dismissIntro()
   // Only an explicit, confirmed reset may replace an unreadable snapshot.
   // Keep its bytes separately first so even this recovery is reversible.
   if(!pilot.check())return
@@ -495,12 +513,13 @@ function returnHint(){
   document.body.append(hint)
   window.setTimeout(()=>hint.remove(),4000)
 }
-function toggle(inside=!v.inside){
+function toggle(inside=!v.inside,suggest=true){
   g.cut.begin(v.inside,!started)
   v.inside=!started||inside
   if(!started){
     started=true;click('start')
-    sound.speak('Welcome aboard. All systems ready.')
+    sound.speak(firstEarth&&suggest?
+      'Welcome aboard. Your first flight is on the navigation display.':'Welcome aboard. All systems ready.')
   }else if(v.inside)click('switch')
   sound.update(f,settings.power??0,settings.mute,settings.departure)
   // Keep held flight keys across camera cuts. Menus and focus loss
@@ -513,8 +532,18 @@ function toggle(inside=!v.inside){
   trackingShot=false
   save()
 }
+// The same center display and N key always lead to the editable map.
+function openMap(){
+  if(settings.firstFlight&&firstSuggestion()&&intro.visible(performance.now())){
+    metrics.earthrise('preview')
+    // Do not count a suggested pass as the pilot's first explicit choice.
+    return chart(undefined,100,earthrise.level,false,earthrise.pass)
+  }
+  chart()
+}
 function chart(target?:number,pct?:number,altitude?:Level,turn=false,pass?:string){
-  if(!v.inside||!started)toggle(true)
+  dismissIntro()
+  if(!v.inside||!started)toggle(true,false)
   dialog.dismiss();click('open')
   resetKeys()
   if('loadRest' in g.space)g.space.loadRest()
@@ -526,13 +555,30 @@ const controls=orbitMenu({
   release:resetKeys,
   switchView:()=>toggle(),
   exterior:()=>{if(v.inside)toggle(false)},
-  worlds:()=>chart()
+  worlds:()=>chart(),
+  experiences:!isolated?{
+    orbit:currentOrbit,
+    available:id=>active.solar&&active.index.has(id),
+    choose(item){
+      if(!active.solar||!active.index.has(item.body))return
+      if(item.key===earthrise.key)metrics.earthrise('preview')
+      // Preview only. In-orbit game access still checks the real saved flight.
+      if(!item.here||currentOrbit()!==item.body){
+        return chart(bodyIndex(item.body),undefined,item.level,false,item.pass)
+      }
+      if(item.body==='sol.saturn')return g.beacon.link.click()
+      if(item.body==='sol.moon')return g.beacon.moon.click()
+      if(!v.inside)toggle(true)
+      recenter()
+    }
+  }:undefined
 })
 function syncView(){
   enter.hidden=started
   controls.update(started,v.inside)
 }
 function manual(){
+  dismissIntro()
   timer.clear()
   if(f.trip){
     metrics.cancel('takeover')
@@ -574,7 +620,7 @@ function action(name:Action){
   }
   if(!['throttle','faster','slower','map'].includes(name))click(name==='terminal'||name==='help'||name==='donate'?'key':'switch')
   switch(name){
-    case 'map':chart();break
+    case 'map':openMap();break
     case 'terminal':showDialog('terminal');break
     case 'help':showDialog('help');break
     case 'donate':controls.openDonate();break
@@ -703,11 +749,11 @@ window.addEventListener('touchend',e=>{
   if(!started||interrupted||!ready)return
   if(drag?.hot!=='mute'&&!(e.target instanceof Element&&e.target.closest('#chartSound')))sound.activate()
 },{passive:true})
-function currentGameOrbit(){
-  if(active.solar&&started&&f.anchor&&!f.trip)return gameOrbit(bodies[f.anchor.body].id)
+function currentOrbit(){
+  if(active.solar&&started&&f.anchor&&!f.trip)return bodies[f.anchor.body].id
 }
 function prepareGame(place:GameOrbit){
-  if(interrupted||!pilot.check()||currentGameOrbit()!==place)return false
+  if(interrupted||!pilot.check()||currentOrbit()!==place)return false
   resetKeys()
   save()
   if(!canSave)message('Allow browser storage to share your orbit with the game.',5000)
@@ -719,6 +765,7 @@ g.beacon.link.onclick=()=>{
 }
 g.beacon.moon.onclick=()=>{
   if(!prepareGame('sol.moon')||g.beacon.menu.open)return
+  if(f.anchor?.pass===earthrise.pass)metrics.earthrise('games')
   g.beacon.moon.setAttribute('aria-expanded','true')
   g.beacon.menu.showModal()
 }
@@ -753,7 +800,8 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return
   const k=e.code
   if(portal.active&&k==='Escape'){portal.end('Wormhole closed');return}
-  if(k==='KeyN'){e.preventDefault();chart();return}
+  if(k==='KeyN'){e.preventDefault();openMap();return}
+  if(k==='Escape'&&settings.firstFlight){dismissIntro();return}
   if(!started&&k==='Slash'){e.preventDefault();showDialog('help');return}
   if(!started){if(k==='Enter'||k==='Space'||k==='KeyC'){e.preventDefault();toggle(true)}return}
   if(k==='KeyT'){e.preventDefault();showDialog('terminal',true);return}
@@ -920,6 +968,7 @@ function tick(now:number,restoring=false){
   const destination=f.trip?.destination
   f.step(dt,thrust)
   portal.step(!!thrust.lengthSq(),!nav.isOpen()&&!dialog.isOpen()&&!document.hidden&&!controls.menu.open&&!restoring,motionLevel())
+  if(anchor!==f.anchor)controls.refreshExperiences()
   timer.poll()
   if(destination&&f.anchor===destination)metrics.arrived(active.solar?bodies[destination.body].name:'Other system')
   updateHold()
@@ -961,13 +1010,17 @@ function tick(now:number,restoring=false){
     }
   }
   if(wasFlying&&!f.trip&&f.anchor){
+    const rise=active.solar&&f.anchor===destination&&f.anchor.pass===earthrise.pass
+    if(rise)metrics.earthrise('arrived')
     if(!restoring&&dt<3&&!document.hidden){
-      sound.cue('orbit')
+      if(rise)earthriseMoment=f.anchor.start
+      sound.cue(rise?'earthrise':'orbit')
       const i=f.anchor.body
       sound.speak(bodies[i].id==='sol.moon'?'Lunar orbit established.':bodies[i].id==='sol.earth'?'Earth orbit established. Welcome home.':
         bodies[i].id==='sol.sun'?'Solar orbit established.':bodies[i].name+' orbit established.')
     }
-    message(bodies[f.anchor.body].name+'  ·  Orbit established  ·  '+orbitLabel(settings.orbitMode,f.anchor.body)+'  [O]')
+    if(rise&&!restoring)message('')
+    else message(bodies[f.anchor.body].name+'  ·  Orbit established  ·  '+orbitLabel(settings.orbitMode,f.anchor.body)+'  [O]')
   }
   if(oldPhase!=='Safety brake'&&f.phase==='Safety brake'){message('Safety brake  ·  Stabilizing');sound.cue('alert');if(!restoring&&dt<3)sound.speak('Safety brake engaged.')}
   wasFlying=!!f.trip
@@ -1001,13 +1054,28 @@ function frame(now:number){
   sound.update(f,drive,settings.mute,d)
   settings.touchAudio=handheld.matches?sound.state():undefined
   dialog.draw(now)
+  // Never interrupt the windshield or put a tutorial over the controls.
+  // Use the existing flight computer after the seat change has settled.
+  if(settings.firstFlight&&(!intro.visible(now)||currentOrbit()!=='sol.earth'))dismissIntro()
+  if(seatedOnce&&intro.visible(now)&&!settings.firstFlight&&firstSuggestion()&&!g.cut.active){
+    const plan=f.plan(bodyIndex(earthrise.body),light,earthrise.level,earthrise.pass)
+    if(plan.valid){
+      settings.firstFlight=Math.ceil(plan.total)
+      canvas.setAttribute('aria-description','First flight, Earthrise. Press N to preview the Moon pass or Escape to dismiss.')
+      metrics.earthrise('offered')
+    }else dismissIntro()
+  }
+  settings.earthrise=duringEarthrise()?(timer.travelVerified?'verified':'orbit'):undefined
   g.cabin.update(settings,now,g.attitude)
   const planning=nav.isOpen()
   g.display.frame(now,document.hidden||g.cut.active||planning||dialog.isOpen(),g.loadClass)
   if(!planning||g.cut.active||now-lastScene>=32){
     lastScene=now
-    const place=portal.active?undefined:currentGameOrbit()
-    const rotation=place&&!settings.hidden&&!planning&&!dialog.isOpen()&&!controls.menu.open&&
+    const place=portal.active?undefined:gameOrbit(currentOrbit())
+    if(g.beacon.menu.open&&place!=='sol.moon')g.beacon.menu.close()
+    // Give Earth time to clear the limb before the existing Moon games
+    // beacon appears. The games remain available in Experiences throughout.
+    const rotation=place&&!settings.earthrise&&!settings.hidden&&!planning&&!dialog.isOpen()&&!controls.menu.open&&
       !document.querySelector('#library[open]')&&orbitAim()?.rotation
     const link=portal.draw(!settings.hidden&&!planning&&!dialog.isOpen()&&!controls.menu.open,motion,thrusting)
     g.draw(settings.lights,drive,seat,d,motion,place&&rotation?{place,rotation}:undefined,link)
@@ -1029,6 +1097,7 @@ function frame(now:number){
   }
   if(started)metrics.frame()
   if(!seatedOnce&&started&&v.inside&&!g.cut.active){
+    if(firstEarth&&!resumed&&currentOrbit()==='sol.earth')intro.offer(now)
     metrics.seated()
     seatedOnce=true;performance.mark('flight.seated')
   }
@@ -1037,6 +1106,7 @@ const lost=new Set<HTMLCanvasElement>()
 function interrupt(reason:string,label?:string){
   metrics.pause()
   g.beacon.hide()
+  g.beacon.menu.close()
   interrupted=true
   portal.end()
   resetKeys()

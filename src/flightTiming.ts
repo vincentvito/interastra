@@ -98,6 +98,7 @@ export class RouteTimer {
     this.clock=clock;this.f=f;this.changed=changed
   }
   get save(){return this.record}
+  get travelVerified(){return this.verified}
   get status(){
     if(!this.clock.enabled)return ''
     if(this.verified)return 'Travel time verified'

@@ -1,3 +1,4 @@
+import type {Experience} from './experiences.ts'
 // Only the official web build reports. No player, session, world-file or save IDs.
 const preference='interastra.analytics.off'
 const query=new URLSearchParams(location.search)
@@ -18,7 +19,8 @@ addEventListener('storage',()=>{if(off())enabled=false})
 type Phase='compact'|'archive'|'build'|'scenery'
 type Game='saturn-run'|'moon-rally'|'moonshot'
 type Step='open'|'new'|'resume'|'map'|'engaged'|'arrived'
-type Metric=['fallback','archive']|['phase',Phase,number]|['step',Step]|['firstTarget',string]|
+type Earthrise='offered'|'preview'|'engaged'|'arrived'|'games'
+type Metric=['earthrise',Earthrise]|['experience','menu'|Experience['key']]|['fallback','archive']|['phase',Phase,number]|['step',Step]|['firstTarget',string]|
   ['exit','loading'|'before-boarding']|['cancel','takeover'|'replan'|'reset']|
   ['wormhole','opened'|'crossed']|['donate','cockpit'|'menu'|'five'|'ten'|'custom']|
   ['gameStart'|'gameFinish',Game]|['page','home'|'creator'|'play'|'library'|'preview',string]|['play','hero'|'nav'|'link']|
@@ -99,6 +101,7 @@ function flush(){
 // Milestones count at most once per main game page. Include no identifiers
 // and never report a user-authored name or a default map suggestion.
 const seen=new Set<Step>()
+const lunar=new Set<Earthrise>()
 const solarNames=new Set(['Earth','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Bennu'])
 const destination=(name?:string)=>!preview&&name&&solarNames.has(name)?name:'Other system'
 function step(value:Step){
@@ -136,6 +139,12 @@ export const metrics={
   map(){step('map')},
   target,
   cancel(reason:'takeover'|'replan'|'reset'){if(!preview)emit('cancel',reason)},
+  experience(which:'menu'|Experience['key']){if(!preview)emit('experience',which)},
+  earthrise(stage:Earthrise){
+    if(!enabled||preview||lunar.has(stage))return
+    lunar.add(stage)
+    emit('earthrise',stage)
+  },
   wormhole(stage:'opened'|'crossed'){if(!preview)emit('wormhole',stage)},
   donate(action:'menu'|'cockpit'|'five'|'ten'|'custom'){emit('donate',action)},
   game(kind:'gameStart'|'gameFinish',name:Game){emit(kind,name)},
