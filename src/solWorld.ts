@@ -115,6 +115,18 @@ export function world(firstEarth=false){
     scene.add(mesh)
     return mesh
   })
+  // Start only on a lunar flight or near the Moon. The normal colour
+  // texture remains usable if the optional height field is unavailable.
+  let lunarRequested=false,disposed=false
+  async function loadLunarHeights(){
+    lunarRequested=true
+    const buffer=await unpack('lunar-heights')
+    if(disposed||buffer.byteLength!==2880*1440*2)return
+    const map=new T.DataTexture(new Uint16Array(buffer),2880,1440,T.RedFormat,T.HalfFloatType)
+    map.wrapS=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+    map.generateMipmaps=true;map.needsUpdate=true
+    planets[1].material.uniforms.elevation.value=map
+  }
   const activity=prominences(planets[2],scatter,time)
   const aurora=polarLights(planets[0])
   const atmos=[
@@ -163,6 +175,9 @@ export function world(firstEarth=false){
     unbind:aurora.unbind,
     render(renderer:T.WebGLRenderer){renderer.render(scene,camera);aurora.composite(renderer,camera)},
     dispose(){
+      disposed=true
+      const lunar=planets[1].material.uniforms.elevation.value
+      if(lunar!==flat)lunar.dispose()
       clearTimeout(timeout);deferred.length=0
       aurora.unbind()
       cities.stop()
@@ -180,6 +195,9 @@ export function world(firstEarth=false){
     motion.value.set(Math.cos(west),Math.sin(west),(weather.value*.000000608)%1)
     const positions=ids.map(i=>center(i,f.t).sub(f.position))
     const distances=positions.map(p=>p.length())
+    if(!lunarRequested&&(f.trip?.body===1||distances[1]<24000)){
+      void loadLunarHeights().catch(()=>console.warn('Using base lunar surface'))
+    }
     const spin=Math.abs(f.t-last)>.35
     if(spin)last=f.t
     for(const [i,mesh] of planets.entries()){

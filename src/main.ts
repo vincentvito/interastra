@@ -7,8 +7,8 @@ import {Vector3 as V} from 'three'
 import {Flight,light,bodies} from './flight.ts'
 import {flightControls,flightKeys} from './piloting.ts'
 import {FlightClock,RouteTimer,hasTicket} from './flightTiming.ts'
-import {approachAttitude,orbitalAttitude,orbitLabel,orbitModes,type OrbitMode} from './orbitalAttitude.ts'
-import {blockedBy,chase,sight} from './pointing.ts'
+import {approachAttitude,framingPass,orbitalAttitude,orbitLabel,orbitModes,type OrbitMode} from './orbitalAttitude.ts'
+import {blockedBy,chase,earthLimb,sight} from './pointing.ts'
 import {active,bindFrame,bodyIndex,center,epoch,inFrame,isolated,session,spokenName,type Level} from './system.ts'
 import {wormholes} from './wormholes/control.ts'
 import {arrival} from './wormholes/course.ts'
@@ -17,6 +17,7 @@ import {checkpoint,resumeFrame} from './wormholes/resume.ts'
 import {journeyKey} from './universe/session.ts'
 import {boarding} from './boarding.ts'
 import {seatResponse} from './seat.ts'
+import {earthriseApproach,lunarStage} from './navigation.ts'
 import {departureCourse,lastLook} from './departure.ts'
 import {driftFrame} from './passage.ts'
 import {narrate} from './narration.ts'
@@ -113,7 +114,7 @@ const inception=f.t
 const intro=invitation()
 let earthriseMoment=-Infinity
 function duringEarthrise(){
-  return active.solar&&f.anchor?.pass===earthrise.pass&&f.anchor.start===earthriseMoment&&f.t-earthriseMoment<9
+  return active.solar&&f.anchor?.pass===earthrise.pass&&f.anchor.start===earthriseMoment&&f.t-earthriseMoment<20
 }
 function dismissIntro(){
   intro.dismiss()
@@ -270,14 +271,15 @@ function showDialog(which:Dialog,speak=false){
   dialog.show(which,speak)
 }
 let returning:{start:number,span:number,from:typeof v,resetOutside:boolean,keepDistance:boolean}|undefined
-const motionLevel=()=>reduced.matches?0:settings.motion
+const motionLevel=()=>reduced.matches?0:f.trip&&earthriseApproach(f.trip)!==undefined?settings.motion*.1:settings.motion
 function orbitAim(){
   if(!f.anchor||watching!==undefined)return
   return orbitalAttitude(f.anchor,f.t,settings.orbitMode,arrivalTurn,motionLevel())
 }
 function framing(){
   const i=f.trip?.body??watching??f.anchor?.body??f.nearest
-  const pose=chase(f.position,i,f.t,f.trip?.destination.pass??(watching===undefined?f.anchor?.pass:undefined))
+  const frame=f.trip?.destination??(watching===undefined?f.anchor:null)
+  const pose=chase(f.position,i,f.t,framingPass(frame??undefined))
   if(f.trip)driftFrame(pose,f.trip,f.t,motionLevel())
   const orbit=orbitAim()
   if(orbit)pose.elevation+=orbit.elevation
@@ -966,7 +968,12 @@ function tick(now:number,restoring=false){
   const oldPhase=f.phase,anchor=f.anchor
   const stopping=f.stopping
   const destination=f.trip?.destination
+  const stage=f.trip&&lunarStage(f.trip,f.t)
+  // Sound the chord when the leading edge rises, including at reduced
+  // cruise settings. A resume or a missed reveal stays quiet.
+  const rising=stage==='Earthrise'&&f.trip&&!restoring&&dt<3&&!document.hidden&&earthLimb(f.position,f.trip.body,f.t)<0
   f.step(dt,thrust)
+  if(rising&&f.trip&&earthLimb(f.position,f.trip.body,f.t)>=0)sound.cue('earthrise')
   portal.step(!!thrust.lengthSq(),!nav.isOpen()&&!dialog.isOpen()&&!document.hidden&&!controls.menu.open&&!restoring,motionLevel())
   if(anchor!==f.anchor)controls.refreshExperiences()
   timer.poll()
@@ -1002,7 +1009,9 @@ function tick(now:number,restoring=false){
   if(f.trip&&!announced&&f.approaching){
     announced=true
     save()
-    if(!restoring&&dt<3&&!document.hidden){
+    if(!restoring&&dt<3&&!document.hidden&&stage){
+      if(stage!=='Earthrise'||rising)sound.speak('Earthrise ahead. Watch the lunar horizon.')
+    }else if(!restoring&&dt<3&&!document.hidden){
       const body=bodies[f.trip.body].name
       message('Approaching '+body+'  ·  '+duration(f.remaining)+' to orbit',4400)
       sound.cue('approach')
@@ -1014,7 +1023,7 @@ function tick(now:number,restoring=false){
     if(rise)metrics.earthrise('arrived')
     if(!restoring&&dt<3&&!document.hidden){
       if(rise)earthriseMoment=f.anchor.start
-      sound.cue(rise?'earthrise':'orbit')
+      if(!stage)sound.cue(rise?'earthrise':'orbit')
       const i=f.anchor.body
       sound.speak(bodies[i].id==='sol.moon'?'Lunar orbit established.':bodies[i].id==='sol.earth'?'Earth orbit established. Welcome home.':
         bodies[i].id==='sol.sun'?'Solar orbit established.':bodies[i].name+' orbit established.')

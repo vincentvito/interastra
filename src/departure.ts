@@ -1,7 +1,7 @@
 import {MathUtils as M, Quaternion, Vector3 as V} from 'three'
 import {angles} from './attitude.ts'
 import {bodies,center} from './system.ts'
-import {light,stateOnTrip,type Trip} from './navigation.ts'
+import {earthriseApproach,light,stateOnTrip,type Trip} from './navigation.ts'
 import {approachAttitude} from './orbitalAttitude.ts'
 import {blockedBy,visualAngle} from './pointing.ts'
 
@@ -17,10 +17,11 @@ export interface Departure {
 // the other camera, resuming an open tab or loading a saved flight.
 export function departureCourse(p:Trip,initial:Quaternion){
   const first=p.legs[0]
+  const gate=earthriseApproach(p),gentle=gate!==undefined
   const hold=first.start-p.start
   // A short path around the departure limb can precede the main acceleration.
   // Never use a distant arrival manoeuvre as the cue for the forward rush.
-  const powered=p.legs.filter(l=>l.down>0&&l.start<first.start+14)
+  const powered=p.legs.filter(l=>l.down>0&&l.start<(gate??first.start+14))
   const boost=powered.reduce((a,b)=>b.peak>a.peak?b:a, powered[0]??first)
   const start=boost.start-p.start
   const peak=start+boost.up
@@ -39,15 +40,28 @@ export function departureCourse(p:Trip,initial:Quaternion){
   const sign=direction.x>0?-1:1
   const ready=hold||Math.min(2.1,p.total*.18)
   const turnEnd=Math.max(start+.55,ready)
-  const finish=Math.min(turnEnd+18,p.total-5)
-  const canSteer=!!p.departure&&finish>turnEnd+2
+  const aimAt=(t:number)=>approachAttitude(p,stateOnTrip(p,t).position,t,'Horizon',0)
+  // Give a longer alignment more time, even if the pilot was looking
+  // directly away from the Moon. Reserve 20% for easing the turn.
+  const still=7,edge=.2,rate=M.degToRad(4.25)
+  const alignTime=gentle?still+original.angleTo(aimAt(gate))/(rate*(1-edge)):0
+  const finish=gentle?Math.min(gate-p.start,Math.max(46,alignTime)):Math.min(turnEnd+18,p.total-5)
+  const canSteer=!!p.departure&&(gentle||finish>turnEnd+2)
   // End on a fixed sample of the real approach frame. This avoids choosing
   // opposite roll directions halfway through a turn near a polar target.
-  const handoff=canSteer?approachAttitude(p,stateOnTrip(p,p.start+finish).position,p.start+finish,'Horizon',0):null
+  const handoff=canSteer?aimAt(p.start+finish):null
   const mixed=original.clone()
   function rotation(t:number,motion:number){
     const x=t-p.start
     if(!handoff||x>=finish)return
+    if(gentle){
+      // Let Earth fall away first. Use one shortest arc at a steady rate
+      // with a smooth acceleration and deceleration at either end.
+      const u=M.clamp((x-still)/(finish-still),0,1)
+      const ramp=(v:number)=>edge*(v/edge)**3*(1-.5*v/edge)
+      const progress=u<edge?ramp(u):u>1-edge?1-edge-ramp(1-u):u-edge/2
+      return mixed.copy(original).slerp(handoff,progress/(1-edge))
+    }
     const alignment=ease(x,.68,ready)
     const bend=ease(x,ready-.28,turnEnd)
     const follow=ease(x,turnEnd,finish)
@@ -81,6 +95,8 @@ export function departureCourse(p:Trip,initial:Quaternion){
     const rush=strength*rise(x,start-.04,start+Math.min(1.45,.9*boost.up))*(1-ease(x,peak+.45,peak+5.4))
     const crest=rise(beta,.962,.999)*pulse(x,peak-2.55,2.68,2.34)
     const settle=cruise?pulse(x,peak,2.25,4.42):0
+    if(gentle)return {elapsed:x,checks,checklist:x<ready+.24,alignment:0,ignition,burn,
+      rush:0,crest:0,settle:0,puff:0,side:0,bank:0}
     return {elapsed:x,checks,checklist:x<ready+.24,alignment,ignition,burn,rush,crest,settle,puff,
       side:x>1.35&&x<2.4?1:-1,bank:sign*Math.sin(Math.PI*ease(x,.14,ready+.27))}
   }
@@ -92,7 +108,7 @@ export function departureCourse(p:Trip,initial:Quaternion){
 // A port or starboard callout should reward turning toward that window.
 export function lastLook(p:Trip,position:V,t:number,attitude:Quaternion){
   const i=p.departure?.body
-  if(i===undefined||bodies[i].type==='star'||blockedBy(position,i,t)!==undefined)return
+  if(earthriseApproach(p)!==undefined||i===undefined||bodies[i].type==='star'||blockedBy(position,i,t)!==undefined)return
   const local=center(i,t).sub(position).applyQuaternion(attitude.clone().invert())
   const radius=visualAngle(i,local.length())
   const yaw=Math.atan2(local.x,-local.z),pitch=Math.atan2(local.y,Math.hypot(local.x,local.z))

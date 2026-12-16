@@ -161,7 +161,8 @@ vec4 detailPage(){
   return page;
 }
 vec3 reliefNormal(vec3 l,vec4 page){
-  vec2 d=vec2(1./5760.,1./2880.);
+  float stepSize=kind==1?2.:1.;
+  vec2 d=stepSize*vec2(1./5760.,1./2880.);
   float e=texture2D(elevation,st+vec2(d.x,0.)).r-texture2D(elevation,st-vec2(d.x,0.)).r;
   float n=texture2D(elevation,st+vec2(0.,d.y)).r-texture2D(elevation,st-vec2(0.,d.y)).r;
   float e2=texture2D(elevation,st+vec2(2.*d.x,0.)).r-texture2D(elevation,st-vec2(2.*d.x,0.)).r;
@@ -169,7 +170,7 @@ vec3 reliefNormal(vec3 l,vec4 page){
   vec3 east=tangentEast(l),north=cross(l,east);
   float width=max(.12,length(l.xz));
   float strength=(kind==5?1.09:kind==3?.964:1.)/spacing();
-  vec3 broad=normalize(l-((e+.17*e2)*east/width+(n+.17*n2)*north)*(.344*strength));
+  vec3 broad=normalize(l-((e+.17*e2)*east/width+(n+.17*n2)*north)*(.344*strength/stepSize));
   if(page.w<.001)return broad;
   float u1=reliefSample(page,vec2(1.,0.))-reliefSample(page,vec2(-1.,0.));
   float v1=reliefSample(page,vec2(0.,1.))-reliefSample(page,vec2(0.,-1.));
@@ -381,7 +382,9 @@ void main(){
     }
   }else if(kind==1){
     vec4 page=detailPage();
-    vec3 norm=reliefNormal(l,page);
+    // The compact height field resolves ridges more reliably than the
+    // penumbra of small craters. Soften the finite-difference normals.
+    vec3 norm=normalize(mix(l,reliefNormal(l,page),.78));
     // A faint small-grain surface response breaks up the broad albedo
     // between measured posts. The relief and cast shadows stay surveyed.
     float dust=0.;
@@ -395,7 +398,7 @@ void main(){
     float sunlight=dot(norm,localSun);
     float phase=dot(sun,v);
     float diffuse=pow(sat(sunlight),.58)*.49+.64*sat(sunlight)/(sat(sunlight)+mu+.042);
-    float shade=reliefShade(l,localSun,page)*smoothstep(-.095,.065,inc);
+    float shade=mix(1.,reliefShade(l,localSun,page),.81)*smoothstep(-.095,.065,inc);
     vec3 point=l*1737.4;
     float beam=directBeam(point,6378.);
     vec3 indirect=vec3(.025,.029,.039);

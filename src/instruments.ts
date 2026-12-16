@@ -8,6 +8,7 @@ import {palette} from './atmospheres.ts'
 import {ringBands} from './planetShaders.ts'
 import {belts} from './world.ts'
 import {dialFrame,obliquity,angleZero} from './orbitDial.ts'
+import {lunarStage} from './navigation.ts'
 import {orbitLabel} from './orbitalAttitude.ts'
 import {clock,speed,short,duration,lightPercent} from './format.ts'
 import type {PanelState} from './deck.ts'
@@ -269,7 +270,8 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
     const range=f.position.distanceTo(origin)
     // Use body-relative velocity close in and the system's reference frame outside.
     title(m,deep?'Deep space':b.name,!!deep)
-    font(m,f.phase.toUpperCase(),655,146,34,amber,530,'left',true)
+    const status=(trip&&lunarStage(trip,f.t))??f.phase
+    font(m,status.toUpperCase(),655,146,34,amber,530,'left',true)
     if(track){
       m.fillStyle='#293238'
       m.beginPath();m.roundRect(789,108,316,52,9);m.fill()
@@ -279,7 +281,7 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
     line(m,653,173,1097)
     const rate=reference?.velocity.length()??f.velocity.clone().sub(motion(i,f.t)).length()
     const compact=s.touchAudio&&innerHeight<520
-    const offer=s.firstFlight&&track&&b.id==='sol.earth'
+    const offer=track&&b.id==='sol.earth'&&s.firstFlight
     if(offer){
       // A single key on the existing navigation display. Preserve the
       // globe, attitude and map controls, and move live telemetry below it.
@@ -288,7 +290,7 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
       m.strokeStyle='#ffba6899';m.lineWidth=2.8;m.stroke()
       font(m,'FIRST FLIGHT',674,229,30,amber,550,'left',true)
       font(m,'Earthrise',671,290,55,chalk,560)
-      font(m,'Moon  ·  ~'+s.firstFlight+' s',674,335,32,'#c0d5e3',480)
+      font(m,'Moon  ·  '+Math.floor(offer/60)+'m '+String(offer%60).padStart(2,'0')+'s',674,335,32,'#c0d5e3',480)
       m.strokeStyle=amber;m.lineWidth=5.5;m.lineJoin='round'
       m.beginPath();m.moveTo(1037,253);m.lineTo(1056,272);m.lineTo(1037,291);m.stroke()
     }else{

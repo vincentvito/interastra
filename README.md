@@ -37,7 +37,7 @@ Use a recent desktop browser with WebGL 2 and hardware acceleration. Landscape t
 
 Open **Menu → Experiences** in the Solar System. Choose **Earthrise**, **Moon games**, **Saturn Run**, **Great Red Spot** or **Northern lights**. **Open map** previews an editable route. Closing it keeps your current course. Only the cockpit map can engage autopilot.
 
-At Earthrise, give the view a few seconds. The flight computer confirms arrival while Earth appears above the lunar horizon. In lunar orbit, **Choose game** offers Moon Rally and Moonshot. In Saturn orbit, **Play now** launches Saturn Run.
+The suggested Earthrise flight from Earth takes about two and a half minutes at the default speed. The ship holds its initial heading for seven seconds, climbs past Earth and follows the lunar horizon around the far side. Watch the middle of the windshield as Earth rises. The cockpit stays clear for another 20 seconds after orbital insertion. Slower speed settings extend the trip. In lunar orbit, **Choose game** offers Moon Rally and Moonshot. In Saturn orbit, **Play now** launches Saturn Run.
 
 ## Games in orbit
 

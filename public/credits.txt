@@ -35,6 +35,10 @@ NASA's Scientific Visualization Studio, CGI Moon Kit
 Ernie Wright (STC), Noah Petro (NASA/GSFC), LRO / LROC and LOLA teams
 https://svs.gsfc.nasa.gov/4720/
 LROC colour imagery converted to a reduced JPEG.
+NASA GSFC / LOLA team, 16 pixels per degree lunar elevation data
+https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif
+Averaged to 8 samples per degree and quantized for real-time
+displacement, shading and terrain shadows.
 NASA media guidelines apply. No agency endorsement is implied.
 https://www.nasa.gov/nasa-brand-center/images-and-media/
 

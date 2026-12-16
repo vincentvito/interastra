@@ -269,6 +269,61 @@ function connect(start:number,from:State,to:State,limit:number,work:Allowance,de
   const last=first.at(-1)!
   return first.concat(connect(last.start+last.total,waypoint,to,limit,work,depth+1))
 }
+// For the introductory Earthrise pass, round the far side facing along
+// the flight path. These pairs specify a true polar angle around the Moon
+// and the Moon's apparent half-angle, in degrees. Converting the latter to
+// range shapes the approach without changing the lens or the size of a body.
+// Start well outside the Moon and slow to a crawl as Earth clears the rim.
+const lunarArc=[
+  [0,6],[8,11],[29,17],[55,22],[83,26],[112,30],[142,35],[172,41],
+  [200,48],[224,56],[238,62],[242,64],[243.4,64.8],[245.45,64.95]
+] as const
+const arcStep=6,captureTime=8,arcDuration=arcStep*(lunarArc.length-1)+captureTime
+const radians=Math.PI/180
+export function earthriseApproach(p:Trip){
+  if(active.solar&&p.destination.pass==='earthrise'&&p.departure?.body===active.home&&
+    p.legs.length>lunarArc.length&&levelFor(p.destination)==='low'){
+    return p.legs[p.legs.length-lunarArc.length].start
+  }
+}
+// The segment beyond 90 degrees is over the far hemisphere. The last
+// four legs slow over the pole for the emergence of Earth.
+export function lunarStage(p:Trip,t:number){
+  const gate=earthriseApproach(p)
+  if(gate===undefined||t<gate)return
+  if(t>=p.legs.at(-4)!.start)return 'Earthrise'
+  return t>=p.legs.at(-9)!.start?'Far side':'Approach'
+}
+function moonGate(i:number,t:number,scale:number):State{
+  const towards=center(i,t).negate().normalize()
+  return {position:center(i,t).addScaledVector(towards,bodies[i].radius/Math.sin(lunarArc[0][1]*radians)),
+    velocity:motion(i,t).addScaledVector(towards,-1250/scale)}
+}
+function farSide(o:Orbit,t:number,first:State,limit:number,scale:number){
+  const i=o.body,step=arcStep*scale,last=captureTime*scale
+  const earth=center(i,o.start).negate().normalize()
+  const across=new V().fromArray(o.radial).projectOnPlane(earth).normalize().negate()
+  const offsets=lunarArc.map(([a,size])=>earth.clone().multiplyScalar(Math.cos(a*radians))
+    .addScaledVector(across,Math.sin(a*radians)).multiplyScalar(bodies[i].radius/Math.sin(size*radians)))
+  offsets.push(new V().fromArray(o.radial).multiplyScalar(o.radius))
+  const legs:Leg[]=[]
+  let from=first
+  for(let k=1;k<=lunarArc.length;k++){
+    const final=k===lunarArc.length,span=final?last:step
+    const at=t+(k-1)*step
+    // Share the velocity at each join. The existing integrated ramps,
+    // sweep tests and saved-flight validation still apply to every leg.
+    const interval=step+(k===lunarArc.length-1?last:step)
+    const to=final?stateInOrbit(o,o.start):{
+      position:center(i,at+span).add(offsets[k]),
+      velocity:motion(i,at+span).addScaledVector(offsets[k+1].clone().sub(offsets[k-1]),1/interval)
+    }
+    legs.push(leg(at,from,to,limit,span))
+    from=to
+  }
+  return legs
+}
+
 type DepartureState=State&{t:number,anchor?:Orbit|null,weatherT?:number}
 export function planFlight(f:DepartureState,body:number,speed:number,level:Level='standard',arrivalPass?:string):Trip{
   if(!Number.isInteger(body)||!bodies[body]||!Number.isFinite(speed)||!levels.includes(level))throw Error('Invalid destination or speed')
@@ -300,6 +355,33 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
   const prefix=lead.slice()
   let start=release+(lead[0]?.total??0)
   let from=lead.length?{position:new V().fromArray(lead[0].to),velocity:new V()}:exit
+  const scenic=active.solar&&orbit?.body===active.home&&arrivalPass==='earthrise'&&level==='low'&&dest.id==='sol.moon'&&limit>=light*.001-1e-8
+  // Stretch both ends of the trip together for slower speed selections.
+  const scale=scenic?Math.max(1,1850/limit):1
+  const closing=scenic?arcDuration*scale:0
+  if(scenic){
+    // Move around the departure limb before the long burn. When the
+    // Moon lies behind Earth, a straight boost can skim the atmosphere
+    // and sweep the entire planet across the windscreen in one second.
+    const r=from.position.length(),outward=from.position.clone().normalize()
+    const line=center(body,start).normalize()
+    const axis=outward.clone().cross(line)
+    if(axis.lengthSq()<1e-10)axis.copy(perpendicular(outward))
+    axis.normalize()
+    const turn=Math.max(0,outward.angleTo(line)-1.26)
+    const lift=(span:number,angle:number,height:number,radial:number,along:number)=>{
+      const ray=outward.clone().applyAxisAngle(axis,angle)
+      const next={position:ray.clone().multiplyScalar(r+height),velocity:ray.clone().multiplyScalar(radial/scale)
+        .addScaledVector(axis.clone().cross(ray),along/scale)}
+      const climb=leg(start,from,next,limit,span*scale)
+      prefix.push(climb)
+      start+=climb.total
+      from=next
+    }
+    lift(12,.27*turn,3400,510,360*turn)
+    lift(11,.635*turn,9900,690,550*turn)
+    lift(11,turn,18200,810,480*turn)
+  }
   const departure=from.position
   let goal=start+profile(Math.max(1,departure.distanceTo(center(body,start))),limit).total
   let last!:Trip
@@ -314,8 +396,8 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
     // a zero of (required time - elapsed time) and bisect on that interval.
     let lower=start,upper=Infinity
     for(let k=0;k<(active.solar?40:88);k++){
-      destination=capture(body,goal,departure,radius,origin,f.t,limit,maxArc,arrivalPass,f.weatherT??f.t)
-      target=stateInOrbit(destination,goal)
+      destination=capture(body,goal+closing,departure,radius,origin,f.t,limit,maxArc,arrivalPass,f.weatherT??f.t)
+      target=scenic?moonGate(body,goal,scale):stateInOrbit(destination,goal)
       final=leg(start,from,target,limit,origin?12:0)
       eta=start+final.total
       if(minimum>limit+.00001)break
@@ -332,7 +414,7 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
           alignPlateau(final,goal-start)
           eta=goal
         }
-        destination.start=eta
+        destination.start=eta+closing
         converged=true
         break
       }
@@ -347,12 +429,17 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
       }else goal=eta
     }
     const legs=prefix.concat(final)
+    if(scenic&&converged){
+      const arc=farSide(destination,eta,target,limit,scale)
+      if(Math.abs(arc.reduce((dt,l)=>dt+l.total,0)-closing)>1e-6)converged=false
+      legs.push(...arc)
+    }
     const peak=Math.max(...legs.slice(lead.length).map(l=>l.peak))
     const distance=legs.reduce((d,l)=>d+new V().fromArray(l.to).distanceTo(new V().fromArray(l.from)),0)
     last={legs,destination,distance,body,start:f.t,...(orbit?{departure:orbit}:{}),up:legs[lead.length].up+(lead[0]?.total??0),
-      down:final.down,flat:legs.reduce((d,l)=>d+l.flat,0),peak,total:eta-f.t,limit,valid:false,reason:'No clear arrival corridor'}
+      down:legs.at(-1)!.down,flat:legs.reduce((d,l)=>d+l.flat,0),peak,total:eta+closing-f.t,limit,valid:false,reason:'No clear arrival corridor'}
     if(minimum>limit+.00001){last.reason=tooSlow(minimum);return last}
-    if(!isFlightTime(eta)){
+    if(!isFlightTime(eta+closing)){
       last.reason='Arrival beyond supported dates · raise the speed'
       return last
     }

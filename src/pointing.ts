@@ -67,7 +67,14 @@ function auroraLift(i:number,pass:string|undefined,size:number){
   return bodies[i].id==='sol.earth'&&pass==='aurora'?Math.min(.155,size*.19):0
 }
 export function discAngle(target:number,size:number,pass?:string){
+  if(pass==='earthrise'&&bodies[target].id==='sol.moon')return Math.max(-.098,size-.22)
   return horizonPitch(target,size)+auroraLift(target,pass,size)
+}
+// Signed separation of the upper edge of Earth from the lunar limb.
+// Only sampled during the last, near-polar part of the Earthrise pass.
+export function earthLimb(position:V,moon:number,t:number){
+  const earth=position.clone().negate(),luna=center(moon,t).sub(position)
+  return earth.angleTo(luna)+visualAngle(0,earth.length())-visualAngle(moon,luna.length())
 }
 export function projectedNorth(target:number,t:number,look:V){
   const up=planeAxis(target,t).projectOnPlane(look)

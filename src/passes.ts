@@ -56,11 +56,16 @@ function earthrise(t:number,alpha:number,r:number,pole:V){
   const delta=alpha+.029,theta=delta+Math.asin(Math.sin(delta)*r/distance)
   const roll=Math.asin(.176/Math.sin(delta))
   const tilt=Math.atan(Math.cos(theta)*Math.tan(roll))
-  const across=pole.clone().projectOnPlane(earth).normalize().applyAxisAngle(earth,tilt)
+  // In low orbit favor a raking solar angle on the rim, keeping the
+  // natural lunar phase and the actual direction and scale of Earth.
+  const low=Math.abs(r-bodies[1].radius-bodies[1].heights.low)<.01
+  const across=pole.clone().projectOnPlane(earth).normalize()
+  const side=earth.clone().cross(across)
+  across.applyAxisAngle(earth,low?.09*side.dot(sunward(1,t)):tilt)
   const radial=across.multiplyScalar(Math.sin(theta)).addScaledVector(earth,-Math.cos(theta)).normalize()
-  // Head toward Earth along the local horizon. Keep a modest offset so
-  // the rising disc travels through the pane as guidance banks into orbit.
-  const tangent=earth.projectOnPlane(radial).normalize().applyAxisAngle(radial,-.14)
+  // Keep Earth straight ahead on the low pass. Higher orbits still
+  // leave room for the bank into orbit.
+  const tangent=earth.projectOnPlane(radial).normalize().applyAxisAngle(radial,low?0:-.14)
   return {radial,tangent,hint:'Earth above the lunar horizon'}
 }
 export function passFrame(i:number,id:string,t:number,r:number,weatherT=t){

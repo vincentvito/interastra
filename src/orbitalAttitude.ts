@@ -2,7 +2,7 @@ import {MathUtils as M,Quaternion,Vector3 as V} from 'three'
 import {angles,orientation} from './attitude.ts'
 import {discAngle,projectedNorth,sight,visualAngle} from './pointing.ts'
 import {active,bodies,center} from './system.ts'
-import {stateOnTrip,type Orbit,type Trip} from './navigation.ts'
+import {levelFor,stateOnTrip,type Orbit,type Trip} from './navigation.ts'
 
 export const orbitModes=['Horizon','Surface','Observation'] as const
 export type OrbitMode=typeof orbitModes[number]
@@ -14,10 +14,12 @@ export function orbitLabel(mode:OrbitMode,body:number){
 // Derive the local vertical and forward direction from the same orbital
 // phase as stateInOrbit. Transporting the initial north reference with the
 // orbit avoids a 180-degree roll when a polar pass crosses a pole.
+const lowEarthrise=(o:Orbit)=>active.solar&&o.pass==='earthrise'&&levelFor(o)==='low'
+export const framingPass=(o?:Orbit)=>o?.pass==='earthrise'&&!lowEarthrise(o)?undefined:o?.pass
 function insertionUp(o:Orbit,radial:V){
   // Authored passes fly along the site's meridian. The saved tangent
   // stays well defined over either pole and leads straight to the site.
-  if(o.pass&&!active.solar)return new V().fromArray(o.tangent)
+  if((o.pass&&!active.solar)||lowEarthrise(o))return new V().fromArray(o.tangent)
   return projectedNorth(o.body,o.start,radial)
 }
 function reference(o:Orbit){
@@ -61,7 +63,7 @@ export function approachAttitude(p:Trip,position:V,t:number,mode:OrbitMode,motio
   const frames=routes.get(p)??routeFrames(p)
   const mark=frames.find(k=>k.t>=t)??frames.at(-1)!
   const up=transport(mark,position.clone().sub(center(p.body,t)).normalize())
-  const q=sight(position,p.body,t,p.destination.pass,up)
+  const q=sight(position,p.body,t,framingPass(p.destination),up)
   const tilt=approachBank(p.destination,p.destination.start-t,mode,motion)
   return tilt?q.multiply(angles(0,0,tilt)):q
 }
@@ -69,7 +71,7 @@ export function approachAttitude(p:Trip,position:V,t:number,mode:OrbitMode,motio
 // Roll gently into the turn over the last four seconds of braking. Keep
 // the target in the windscreen while the line of sight is moving rapidly.
 function approachBank(o:Orbit,remaining:number,mode:OrbitMode,motion:number){
-  if(remaining>=4||mode!=='Horizon'||!motion)return 0
+  if(lowEarthrise(o)||remaining>=4||mode!=='Horizon'||!motion)return 0
   const {azimuth}=reference(o)
   return bank(azimuth,-remaining,duration(azimuth),motion)
 }
@@ -85,7 +87,7 @@ export function orbitalAttitude(o:Orbit,t:number,mode:OrbitMode,arrival:boolean,
   // Aperture above the sill, in radians. At altitude the limb is well
   // below the horizontal. Depress the nose just enough to keep both the
   // terrain and the stars in view, while flying along the true tangent.
-  const rim=.235+.037*M.smoothstep(size,.48,1.18)
+  const rim=lowEarthrise(o)?.22:.235+.037*M.smoothstep(size,.48,1.18)
   const horizon=mode==='Horizon',overview=mode==='Observation'
   // Looking straight down at a small disc puts the equator and Saturn's
   // rings vertically across the short axis of the canopy. Bank the hull
@@ -94,12 +96,12 @@ export function orbitalAttitude(o:Orbit,t:number,mode:OrbitMode,arrival:boolean,
   const desired=overview?-.15:M.lerp(horizon?size-rim:size*.46,horizon?.105:0,wide)
   const span=duration(azimuth)
   const u=arrival?M.smootherstep(elapsed,0,span):1
-  const aim=M.lerp(discAngle(o.body,size,o.pass),desired,u)
+  const aim=M.lerp(discAngle(o.body,size,framingPass(o)),desired,u)
   // A turn about the local vertical keeps the disc in frame throughout.
   // Interpolating between two world quaternions could sweep through space.
   const bearing=overview?azimuth:azimuth*(1-u)
   const roll=(b.rings?-.19:0)*(overview?1:1-u)+
-    (horizon&&arrival?bank(azimuth,elapsed,span,motion):0)+wide*u*(azimuth+(horizon?.09:-.32))
+    (horizon&&arrival&&!lowEarthrise(o)?bank(azimuth,elapsed,span,motion):0)+wide*u*(azimuth+(horizon?.09:-.32))
   const heading=along.applyAxisAngle(up,bearing)
   const rotation=orientation(heading,up).multiply(angles(0,aim-Math.PI/2,roll))
   if(wide)rotation.multiply(angles(0,-wide*u*(horizon?.128:.072)))
