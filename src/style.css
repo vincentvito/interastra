@@ -43,6 +43,9 @@ body{margin:0;overflow:hidden;user-select:none}
 }
 #retry{border:1px solid #ffdfae6e;color:var(--amber);padding:10px 23px;border-radius:5px}
 #retry:hover{background:#ffdeaa11}
+#watch-films{display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffdfae52;color:var(--amber);padding:10px 23px;border-radius:5px;text-decoration:none;font:inherit;transition:background .18s,border-color .18s}
+#watch-films:hover{background:#ffdeaa14;border-color:#ffdfae9e}
+#watch-films:focus-visible{outline:2px solid var(--amber);outline-offset:4px}
 canvas{display:block}
 #space{position:fixed;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
 button{font:inherit;cursor:pointer;color:inherit;border:none;background:none}

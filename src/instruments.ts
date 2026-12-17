@@ -294,7 +294,7 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
       m.strokeStyle=amber;m.lineWidth=5.5;m.lineJoin='round'
       m.beginPath();m.moveTo(1037,253);m.lineTo(1056,272);m.lineTo(1037,291);m.stroke()
     }else{
-      const rangeLabel=deep?(active.solar?'SUN RANGE':'FRAME RANGE'):b.type==='black-hole'?'ABOVE HORIZON':'ALTITUDE'
+      const rangeLabel=deep?(active.solar?'SUN RANGE':'FRAME RANGE'):b.type==='black-hole'?'ABOVE HORIZON':b.id==='sol.bennu'?'MEAN ALTITUDE':'ALTITUDE'
       font(m,trip?'ORBIT IN':rangeLabel,655,compact?208:222,30,ice,450,'left',true)
       const altitude=range-b.radius
       const reading=trip?duration(f.remaining):deep?(active.solar?reference.solarDistance.toFixed(3)+' AU':short(f.position.length())):
@@ -308,7 +308,7 @@ export function cluster(nav:Screen,terminal:Screen,labels:Screen,textures:T.Text
         font(m,speed(rate),655,338,38,'#acc2cf',460,'left',false,235)
         // Travel along the current circular path, measured from insertion.
         const distance=Math.max(0,dt)*Math.sqrt(bodies[track.body].mu/track.radius)
-        const tripKm=!active.solar&&distance<1?Math.round(distance*1000)+' m':distance<100?distance.toFixed(1)+' km':short(distance)
+        const tripKm=(!active.solar||b.id==='sol.bennu')&&distance<1?Math.round(distance*1000)+' m':distance<100?distance.toFixed(1)+' km':short(distance)
         font(m,'+'+tripKm,1096,338,tripKm.length>9?29:34,ice,480,'right',true,195)
       }else font(m,trip?short(range)+'  range':speed(rate)+(deep?'  ·  '+frameName:''),655,338,38,'#acc2cf',460,'left',false,442)
     }

@@ -49,7 +49,9 @@ test('unassisted high-speed braking guards all bodies and the whole Saturn ring 
     f.takeOver();f.assist=false
     const radial=new V(1,0,0)
     f.position.copy(center(i,t)).addScaledVector(radial,distance);f.t=t
-    f.velocity.copy(radial).multiplyScalar(-light)
+    // Aim at the moving centre. A geocentric -X ray misses a body
+    // Bennu's size by kilometres in the 90,000 km case.
+    f.velocity.copy(center(i,t+distance/light)).sub(f.position).setLength(light)
     let heard=false
     for(let n=0;n<120;n++){
       const start=f.position.clone().sub(center(i,f.t))
@@ -157,7 +159,8 @@ test('a brake in orbit removes relative thrust without nullifying orbital veloci
     for(let k=0;k<90&&f.stopping;k++)f.step(.1)
     assert.equal(f.anchor?.body,i)
     assert.equal(f.stopping,false)
-    assert.ok(f.velocity.distanceTo(motion(i,f.t))>.1)
+    const orbitalSpeed=Math.sqrt(bodies[i].mu/f.anchor.radius)
+    assert.ok(Math.abs(f.velocity.distanceTo(motion(i,f.t))-orbitalSpeed)<orbitalSpeed*1e-6)
     assert.ok(f.velocity.distanceTo(f.circular())<.000001)
   }
 })

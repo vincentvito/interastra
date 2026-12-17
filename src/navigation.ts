@@ -69,6 +69,14 @@ function capture(i:number,t:number,from:V,radius:number,origin:Orbit|undefined,s
   const c=center(i,t),inbound=from.clone().sub(c).normalize()
   if(!inbound.lengthSq())inbound.set(0,0,1)
   const sun=sunward(i,t)
+  // Choose a lit shoulder of the ridge. Bennu's final approach below
+  // can round the limb even when the ship comes from the night side.
+  if(bodies[i].id==='sol.bennu'){
+    const axis=planeAxis(i,t),side=axis.clone().cross(sun).normalize()
+    if(side.dot(inbound)<0)side.negate()
+    const radial=sun.multiplyScalar(.56).addScaledVector(side,.83).normalize()
+    return makeOrbit(i,t,radial,axis.cross(radial),radius)
+  }
   const shoulder=radius<bodies[i].guard*1.42?1.044:1.31
   const theta=!sun.lengthSq()||bodies[i].type==='star'||bodies[i].hole?0:Math.min(shoulder,inbound.angleTo(sun)*.66)
   let toLight=sun.clone().projectOnPlane(inbound)
@@ -358,7 +366,6 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
   const scenic=active.solar&&orbit?.body===active.home&&arrivalPass==='earthrise'&&level==='low'&&dest.id==='sol.moon'&&limit>=light*.001-1e-8
   // Stretch both ends of the trip together for slower speed selections.
   const scale=scenic?Math.max(1,1850/limit):1
-  const closing=scenic?arcDuration*scale:0
   if(scenic){
     // Move around the departure limb before the long burn. When the
     // Moon lies behind Earth, a straight boost can skim the atmosphere
@@ -383,6 +390,12 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
     lift(11,turn,18200,810,480*turn)
   }
   const departure=from.position
+  // Decelerate to a co-moving rendezvous first. A single interplanetary
+  // braking ramp crosses the last few kilometres in less than a second.
+  // Two short legs give the pilot a continuous view of the final approach.
+  const local=dest.id==='sol.bennu'&&departure.distanceTo(center(body,start))<=dest.captureRadius
+  const rendezvous=dest.id==='sol.bennu'&&(!local||!!arrivalPass)
+  const closing=scenic?arcDuration*scale:rendezvous?24:0
   let goal=start+profile(Math.max(1,departure.distanceTo(center(body,start))),limit).total
   let last!:Trip
   // Resolve a true moving endpoint before each sweep. If a detour is needed,
@@ -397,8 +410,15 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
     let lower=start,upper=Infinity
     for(let k=0;k<(active.solar?40:88);k++){
       destination=capture(body,goal+closing,departure,radius,origin,f.t,limit,maxArc,arrivalPass,f.weatherT??f.t)
-      target=scenic?moonGate(body,goal,scale):stateInOrbit(destination,goal)
-      final=leg(start,from,target,limit,origin?12:0)
+      if(rendezvous){
+        const inbound=departure.clone().sub(center(body,local?start:goal)).normalize()
+        const end=new V().fromArray(destination.radial)
+        const axis=inbound.clone().cross(end)
+        if(axis.lengthSq()<1e-12)axis.copy(perpendicular(inbound))
+        const bearing=inbound.applyAxisAngle(axis.normalize(),Math.min(local ? .30 : .76,inbound.angleTo(end)))
+        target={position:center(body,goal).addScaledVector(bearing,2.8),velocity:motion(body,goal)}
+      }else target=scenic?moonGate(body,goal,scale):stateInOrbit(destination,goal)
+      final=leg(start,from,target,limit,origin||local?12:0)
       eta=start+final.total
       if(minimum>limit+.00001)break
       const tolerance=Math.max(8e-8,16*Number.EPSILON*Math.abs(eta))
@@ -429,6 +449,16 @@ function intercept(f:DepartureState,body:number,speed:number,level:Level,arrival
       }else goal=eta
     }
     const legs=prefix.concat(final)
+    if(rendezvous&&converged){
+      // A bend through the angular bisector keeps even the far-side
+      // sampling sites clear of the rock. Check both sweeps below.
+      const radial=target.position.clone().sub(center(body,eta)).normalize()
+      const end=new V().fromArray(destination.radial),axis=radial.clone().cross(end).normalize()
+      radial.applyAxisAngle(axis,.62*radial.angleTo(end))
+      const mid={position:center(body,eta+10).addScaledVector(radial,Math.max(1.45,radius+.65)),velocity:motion(body,eta+10)}
+      legs.push(leg(eta,target,mid,limit,10),leg(eta+10,mid,stateInOrbit(destination,eta+closing),limit,14))
+      if(legs.at(-2)!.total!==10||legs.at(-1)!.total!==14)converged=false
+    }
     if(scenic&&converged){
       const arc=farSide(destination,eta,target,limit,scale)
       if(Math.abs(arc.reduce((dt,l)=>dt+l.total,0)-closing)>1e-6)converged=false

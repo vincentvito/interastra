@@ -22,6 +22,7 @@ import {cameraPath,silentPath,soundPath} from './mobileDeck.ts'
 import type {AudioState} from './sound.ts'
 import {mobileChart,orbitIcon,passIcon,speedIcon,drawGlobe,bindPinch} from './mobileChart.ts'
 import {wormholeChart,type Links} from './wormholes/chart.ts'
+import {PRIMARY_MAP_GL,FALLBACK_MAP_GL,createWebGL2} from './webgl.ts'
 
 const category={
   'star':'Star','black-hole':'Black hole','gas-giant':'Gas giant','ice-giant':'Ice giant',
@@ -201,7 +202,17 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
   },true)
   const profile=profileDisplay(get<HTMLCanvasElement>('#profile'),get('#profileCaption'))
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  const renderer=reuse??new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
+  const renderer=reuse??(()=>{
+    const gl=createWebGL2(canvas,PRIMARY_MAP_GL,FALLBACK_MAP_GL)
+    if(!gl.context)throw Error('Error creating WebGL context.')
+    return new T.WebGLRenderer({
+      canvas,
+      context:gl.context,
+      alpha:true,
+      antialias:gl.attrs?.antialias??true,
+      powerPreference:gl.attrs?.powerPreference??'high-performance'
+    })
+  })()
   const linksPage=links&&wormholeChart(el,links,renderer,()=>close(),sound)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.01,1100)
   const miniatures=new T.Group(),orbits=new T.Group()
@@ -346,7 +357,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     }
     const site=passFor(selected,chosen())
     overflight.title=site?site.name+(site.region?' · '+coordinates(site.region):''):'Choose a view for orbital insertion'
-    insertion.title=capital(band())+' · '+precise.format(body.heights[band()])+' km'+(body.type==='black-hole'?' above the event horizon':'')
+    insertion.title=capital(band())+' · '+heightText(selected,band())+(body.type==='black-hole'?' above the event horizon':'')
     const active=currentRoute(f.trip,selected,limit,band(),chosen())
     preview=active??f.plan(selected,limit,band(),chosen())
     const p=preview
@@ -377,6 +388,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     const hint=active?'Adjust the plan to change course':p.destination.pass?passFrame(selected,p.destination.pass,eta,p.destination.radius,f.weatherT).hint:
       body.type==='black-hole'?'Altitude above the event horizon':
       f.trip?'Engaging replaces your active route':change?'Transfer within your orbital plane':
+      body.id==='sol.bennu'?'Asteroid · Height above mean radius':
       system.solar&&selected===moon&&band()==='low'?'Low pass over the lunar terrain':body.rings?'Arrival outside the main rings':
       band()==='high'?'Wide view of '+body.name:
       p.peak<limit*.99?'Braking limits peak speed on this leg':'Includes braking and orbit entry'

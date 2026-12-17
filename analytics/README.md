@@ -37,7 +37,7 @@ The event collector is an independent ES module Worker named interastra-analytic
 |---|---|---|
 | EVENTS | analytics_engine | dataset interastra_events |
 | REPORTS | analytics | [Analytics SQL binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/) |
-| RATE | ratelimit | namespace 945027, simple limit 100 per 60 seconds |
+| RATE | ratelimit | namespace 945027, simple limit 100 per 60 seconds (can be raised to 600 per 60 seconds on `interastra-analytics` during high-traffic or shared-IP CGNAT spikes) |
 | VERIFY | json | Public P-256 JWK printed by keys.mjs |
 
 Use an existing restricted directory outside any checkout or web server. The following command creates a key on the first run and reuses it on subsequent runs. Only the public verification key goes to the Worker.
@@ -46,6 +46,6 @@ Use an existing restricted directory outside any checkout or web server. The fol
 node analytics/keys.mjs /path/to/private-directory --render
 ```
 
-Open the generated HTML directly from disk. It signs a short-lived report request locally. Anyone with that file can read the report. Keep both the HTML and PEM private. To revoke access, use a new empty directory, replace VERIFY and redeploy the Worker. No Cloudflare API credential is needed in the browser. The dashboard supports manual refresh and marks reports that reach the 10,000-group query limit.
+Open the generated HTML directly from disk. It signs a short-lived report request locally. Anyone with that file can read the report. Keep both the HTML and PEM private. To revoke access, use a new empty directory, replace VERIFY and redeploy the Worker. No Cloudflare API credential is needed in the browser. The dashboard supports manual refresh and marks reports that reach the 50,000-group query limit.
 
 Use a browser user agent ending in a space followed by InterastraQA/1 for automated checks, including page unload. The collector stores those events separately from the live report. Suppress or stub the third-party beacon in tests unless validating the provider. The dashboard starts after initial commissioning at 08:15:20 UTC on 14 December 2026. When moving to a fresh installation, update the origin, route, web token and commissioning date together.

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {inFrame} from '../system.ts'
 import {miniature} from '../chartArtwork.ts'
 import {chartRings} from '../chartSymbols.ts'
+import {bennuPreview} from '../bennuSurface.ts'
 import {rings} from '../world.ts'
 import {unbind} from '../context.ts'
 import {chartWidth,parameters} from '../surfaces/parameters.ts'
@@ -39,9 +40,10 @@ async function surface(target:Destination,i:number,signal:AbortSignal){
 // static copy so there is no extra draw cost once the chart is visible.
 export async function renderPortrait(renderer:T.WebGLRenderer,canvas:HTMLCanvasElement,
   target:Destination,i:number,signal:AbortSignal){
-  const b=target.model.bodies[i],earth=b.id==='sol.earth'
-  const [map,clouds]=await Promise.all([surface(target,i,signal),
-    earth?new T.TextureLoader().loadAsync('/maps/clouds.jpg'):undefined])
+  const b=target.model.bodies[i],earth=b.id==='sol.earth',rock=b.id==='sol.bennu'
+  const [map,clouds,relief]=await Promise.all([surface(target,i,signal),
+    earth?new T.TextureLoader().loadAsync('/maps/clouds.jpg'):undefined,
+    rock?bennuPreview(b.radius):undefined])
   signal.throwIfAborted()
   map.wrapS=T.RepeatWrapping
   map.magFilter=map.minFilter=T.LinearFilter
@@ -64,8 +66,9 @@ export async function renderPortrait(renderer:T.WebGLRenderer,canvas:HTMLCanvasE
       return mesh
     })
     scene.add(mesh)
+    if(relief)mesh.geometry=relief
     mesh.rotation.set(.31,earth?-.48:1.32,-.24,'ZXY')
-    const rim=b.rings?Math.max(1.6,b.rings.outerKm/b.radius):b.source?.disk?1.74:1
+    const rim=b.rings?Math.max(1.6,b.rings.outerKm/b.radius):b.source?.disk?1.74:rock?1.21:1
     camera.position.z=4.83*rim
     camera.far=Math.max(120,8*rim)
     camera.updateProjectionMatrix()

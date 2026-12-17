@@ -1,6 +1,7 @@
 import {Body, HelioState, KM_PER_AU, MassProduct, RotateState, Rotation_EQJ_ECL, RotationAxis, RotateVector} from 'astronomy-engine'
 import {Vector3 as V, Matrix4, Quaternion} from 'three'
 import {coverage,planetary,ecliptic as rotation,tilt,type State} from '../ephemeris.ts'
+import {bennuAxis,bennuState,bennuCovered} from './bennu.ts'
 import {epoch,utc,solarPower,G,tau} from './physics.ts'
 import type {PlanetarySystem,BodyRecord} from './registry.ts'
 import type {BodyType} from './schema.ts'
@@ -38,9 +39,21 @@ const bodies:BodyRecord[]=surveys.map(([name,type,radius,equator,pole,margin,[lo
     rings:name===Body.Saturn?{innerKm:72000,outerKm:142500,color:'#e8cf9d',opacity:.85,tiltDeg:0}:undefined
   }
 })
+// Append only. The original ten indices are persisted in v2 saves.
+// Volume radius from OLA v20. The actual mesh extends to 290.37 m.
+// Reserve another 25 m around the highest point for the entire hull.
+const bennu=bodies.length
+const radius=.24465,mu=4.8904e-9
+bodies.push({
+  id:'sol.bennu',name:'Bennu',type:'asteroid',slot:bennu,parent:root,
+  radius,equator:.283065,pole:.24972,figure:new V(.283065,.24972,.271215).divideScalar(radius),mu,mass:mu/G,
+  heights:{low:.110,standard:.780,high:1.2},preferred:'standard',altitude:.780,
+  guard:.316,captureRadius:12,hill:30,luminosity:0,temperature:0,
+  speedBound:90,accelerationBound:.00015,color:'#bfbab4',texture:'/maps/bennu/overview.jpg'
+})
 export function ephemerisLabel(t:number){
   const weight=coverage(t+epoch).w
-  return weight===1?'JPL DE440s':weight===0?'Long-range estimates':'Blended estimates'
+  return weight===1?bennuCovered(t)?'JPL DE440s + Horizons':'DE440s · Bennu estimated':weight===0?'Long-range estimates':'Blended estimates'
 }
 const legacy=Rotation_EQJ_ECL()
 function approximate(t:number,previous=false){
@@ -66,7 +79,7 @@ const stride=300
 function samples(t:number){
   if(previous){
     let row=previous.get(t)
-    if(!row){row=approximate(t,true);previous.set(t,row)}
+    if(!row){row=approximate(t,true);row.push(bennuState(t));previous.set(t,row)}
     return row
   }
   let data=cache.get(t)
@@ -82,6 +95,7 @@ function samples(t:number){
         p.lerp(a.p,1-w)
       })
     }
+    data.push(bennuState(t))
     cache.set(t,data)
   }
   return data
@@ -107,10 +121,13 @@ export function motion(i:number,t:number){
   if(previous)return center(i,t+.5).sub(center(i,t-.5))
   return velocity(i,t).sub(velocity(home,t))
 }
+function planetPole(north:Parameters<typeof RotateVector>[1]){
+  const n=RotateVector(rotation,north)
+  return new V(n.x,n.z,-n.y).normalize()
+}
 function axialSample(i:number,t:number){
-  const info=RotationAxis(names[i],utc(t))
-  const n=RotateVector(rotation,info.north)
-  const pole=new V(n.x,n.z,-n.y).normalize()
+  const info=i===bennu?bennuAxis(t):RotationAxis(names[i],utc(t))
+  const pole='pole' in info?info.pole:planetPole(info.north)
   const z=rotation.rot[2]
   const celestial=new V(z[0],z[2],-z[1])
   const node=i===home?new V(0,-Math.sin(tilt),-Math.cos(tilt)):celestial.clone().cross(pole).normalize()
@@ -160,7 +177,7 @@ const index=new Map(bodies.map((b,i)=>[b.id,i]))
 export const sol:PlanetarySystem={
   id:'sol',name:'Solar System',classification:'scientific',solar:true,positionPc:new V(),
   bodies,home,root,lights:[root],index,
-  order:'sun mercury venus earth moon mars jupiter saturn uranus neptune'.split(' ').map(id=>index.get('sol.'+id)!),
+  order:'sun mercury venus earth moon bennu mars jupiter saturn uranus neptune'.split(' ').map(id=>index.get('sol.'+id)!),
   orbitPath,helio,center,velocity,motion,basis,label:ephemerisLabel,previousFrame,
   dispose(){cache.clear();axes.forEach(table=>table.clear())}
 }

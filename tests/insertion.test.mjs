@@ -24,7 +24,7 @@ function check(f,p){
   assert.equal(f.anchor?.body,p.body)
   assert.ok(Math.abs(f.anchor.radius-p.destination.radius)<.0001)
 }
-test('all thirty arrival choices are safe, speed limited, restorable orbits',()=>{
+test('all arrival choices are safe, speed limited, restorable orbits',()=>{
   for(const i of ids)for(const band of levels)for(const speed of [light,.001*light]){
     const f=new Flight(t)
     if(!i)check(f,f.plan(1,speed))

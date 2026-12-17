@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {bennuPreview,sampleBennu} from './bennuSurface.ts'
 import {active,bodies} from './system.ts'
 import {breadth} from './chartLens.ts'
 import {palette} from './atmospheres.ts'
@@ -40,15 +41,18 @@ export function atlasTexture(source:T.Texture){
 }
 export function miniature(i:number,map:T.Texture,geo:T.SphereGeometry,clouds:T.Texture){
   // Lit relief-style atlas symbols. The instrument has its own reading light.
+  const asteroid=bodies[i].id==='sol.bennu'
   const vertexShader=`
+    varying vec3 local;
     varying vec2 st; varying vec3 n; varying vec3 v;
     uniform vec3 figure;
     void main(){
-      st=uv; n=normalMatrix*(normal/figure);
+      local=position;st=uv; n=normalMatrix*(normal/figure);
       vec4 mv=modelViewMatrix*vec4(position*figure,1.);
       v=-mv.xyz; gl_Position=projectionMatrix*mv;
     }`
-  const fragmentShader=palette+`
+  const fragmentShader=palette+(asteroid?sampleBennu:'')+`
+    varying vec3 local;
     varying vec2 st; varying vec3 n; varying vec3 v;
     uniform sampler2D map,clouds;
     uniform int body;
@@ -58,7 +62,7 @@ export function miniature(i:number,map:T.Texture,geo:T.SphereGeometry,clouds:T.T
       vec3 normal=normalize(n);
       float edge=pow(1.-max(0.,dot(normalize(v),normal)),2.);
       float s=max(0.,dot(normal,normalize(vec3(-.77,.68,.53))));
-      vec3 albedo=iceColor(body,texture2D(map,st).rgb);
+      vec3 albedo=${asteroid?'vec3(regolith(map,local))':'iceColor(body,texture2D(map,st).rgb)'};
       if(body==0){
         float weather=texture2D(clouds,st).r;
         albedo=mix(albedo*1.07+vec3(.044,.152,.294),vec3(.98,.99,1.),smoothstep(.05,.81,weather)*.93);
@@ -71,11 +75,13 @@ export function miniature(i:number,map:T.Texture,geo:T.SphereGeometry,clouds:T.T
       gl_FragColor=vec4(c,1.);
     }`
   const b=bodies[i]
-  return new T.Mesh(geo,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{
-    figure:{value:b.figure},map:{value:map},clouds:{value:clouds},body:{value:active.solar?b.slot:-1},
+  const mesh=new T.Mesh<T.BufferGeometry,T.ShaderMaterial>(geo,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{
+    figure:{value:asteroid?new T.Vector3(1,1,1):b.figure},map:{value:map},clouds:{value:clouds},body:{value:active.solar?b.slot:-1},
     tint:{value:new T.Color(b.color).convertLinearToSRGB()},
     compactObject:{value:b.type==='black-hole'},stellar:{value:!active.solar&&b.type==='star'}
   }}))
+  if(asteroid)void bennuPreview(b.radius).then(g=>{mesh.geometry=g}).catch(()=>console.warn('Bennu chart relief unavailable'))
+  return mesh
 }
 
 // Fine reticles and leader lines at projected positions. The labels remain

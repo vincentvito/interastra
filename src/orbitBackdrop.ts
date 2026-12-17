@@ -7,22 +7,16 @@ import {radianceInputs} from './bounce.ts'
 import {optics} from './optics.ts'
 import {altitude,orbitalSky,radius,rate} from './orbitSky.ts'
 
-// A self-contained exterior view for the website. No game session, audio,
-// storage, navigation code or saved flight is loaded for this scene.
-export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2RenderingContext,
-  motion:HTMLButtonElement,reset:HTMLButtonElement,hint:HTMLElement){
-  const stage=canvas.parentElement!
-  const tools=motion.parentElement!
-  const eye=new T.PerspectiveCamera(40,1,.45,195)
+// Shared by the interactive desktop hero and the offline mobile capture.
+// No game session, navigation code, audio or saved flight is loaded.
+export async function orbitScene(render:T.WebGLRenderer,eye:T.PerspectiveCamera,compact=false){
   const sunDirection=new T.Vector3()
   const backdrop=orbitalSky(eye,sunDirection)
-  const render=new T.WebGLRenderer({canvas,context,alpha:false,antialias:false})
   render.autoClear=false
   render.shadowMap.enabled=true
   render.shadowMap.type=T.PCFShadowMap
   render.toneMapping=T.ACESFilmicToneMapping
   render.toneMappingExposure=1.14
-  const compact=matchMedia('(pointer:coarse)').matches||innerWidth<800
   const lens=optics(render,compact)
   const craft=new T.Scene()
   const sun=new T.DirectionalLight(0xffdec0,5.1)
@@ -50,9 +44,29 @@ export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2Renderin
   radianceInputs.bounceAir.value=1
   radianceInputs.serviceLight.value=0
   const sky=await backdrop
+  const axis=new T.Vector3(1,0,0)
+  function draw(time:number,dt:number,light:T.Vector3){
+    const phase=time*rate
+    motors.update(time,.52,false,dt)
+    sunDirection.copy(light).applyAxisAngle(axis,phase)
+    sun.position.copy(sunDirection).multiplyScalar(49)
+    radianceInputs.bounceSource.value.copy(sunDirection)
+    eye.updateMatrixWorld()
+    lens.composite(craft,eye,false,()=>sky(render,time))
+  }
+  return {draw,resize:lens.resize}
+}
+
+export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2RenderingContext,
+  motion:HTMLButtonElement,reset:HTMLButtonElement,hint:HTMLElement){
+  const stage=canvas.parentElement!
+  const tools=motion.parentElement!
+  const eye=new T.PerspectiveCamera(40,1,.45,195)
+  const render=new T.WebGLRenderer({canvas,context,alpha:false,antialias:false})
+  const compact=matchMedia('(pointer:coarse)').matches||innerWidth<800
+  const scene=await orbitScene(render,eye,compact)
   const light=new T.Vector3().setFromSphericalCoords(1,Math.PI/2+.329,.764)
   light.x*=-1;light.z*=-1
-  const axis=new T.Vector3(1,0,0)
   let width=0,height=0,distance=65,scale=1
   let visible=false,paused=false,manual=false,failed=false,ready=false
   let tick=0,frame=0,time=0,drag:number|undefined,x=0,y=0
@@ -74,15 +88,10 @@ export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2Renderin
     const density=Math.min(devicePixelRatio,compact?1.65:1.5,
       Math.sqrt((compact?880000:2100000)/(width*height)),4096/Math.max(width,height))*scale
     render.setSize(Math.round(width*density),Math.round(height*density),false)
-    lens.resize(canvas.width,canvas.height)
+    scene.resize(canvas.width,canvas.height)
   }
   function draw(dt:number){
     if(!paused)time+=dt
-    const phase=time*rate
-    motors.update(time,.52,false,dt)
-    sunDirection.copy(light).applyAxisAngle(axis,phase)
-    sun.position.copy(sunDirection).multiplyScalar(49)
-    radianceInputs.bounceSource.value.copy(sunDirection)
     if(!manual){
       goalYaw=.94-.58*Math.sin(time*.057)+.07*Math.sin(time*.154)
       goalPitch=.43+.092*Math.sin(time*.132)+.059*(1-Math.cos(time*.078))
@@ -95,8 +104,7 @@ export async function startOrbit(canvas:HTMLCanvasElement,context:WebGL2Renderin
     eye.position.setFromSphericalCoords(zoom,Math.PI/2-pitch,yaw)
     eye.lookAt(0,0,0)
     eye.rotateZ(bank)
-    eye.updateMatrixWorld()
-    lens.composite(craft,eye,false,()=>sky(render,time))
+    scene.draw(time,dt,light)
   }
   function stop(){
     cancelAnimationFrame(frame)

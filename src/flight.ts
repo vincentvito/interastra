@@ -201,7 +201,7 @@ export class Flight {
       const desired=this.referenceVelocity?.(t+h*.5)??this.circular(i,mid,t+h*.5,vel)
       if(!brake)capVelocity(desired.add(input))
       const delta=desired.sub(vel)
-      const rate=brake?4.5:2.2
+      const rate=brake?4.5:bodies[i].id==='sol.bennu'&&start.distanceTo(center(i,t))<=bodies[i].captureRadius?3.4:2.2
       const fraction=Math.min(1-Math.exp(-rate*h),h*light/(brake?5:30)/Math.max(1e-8,delta.length()))
       vel.addScaledVector(delta,fraction)
       // Average the exact exponential response instead of advancing the
@@ -223,7 +223,7 @@ export class Flight {
       const drift=vel.clone().sub(motion(j,t))
       const closing=-rel.dot(drift)/rel.length()
       const end=rel.clone().addScaledVector(drift,look)
-      const margin=(active.solar?2:Math.min(2,r*.06)+.5*bodies[j].accelerationBound*look*look)
+      const margin=active.solar?(bodies[j].id==='sol.bennu'?.023:2):Math.min(2,r*.06)+.5*bodies[j].accelerationBound*look*look
       if(closing>0&&closest(rel,end).length()<r+margin&&room/closing<soon){danger=j;soon=room/closing}
     }
     if(danger>=0){
@@ -238,7 +238,7 @@ export class Flight {
       // Apply the emergency decelerator before translation, and always leave
       // the pilot a way out of the guard zone via outward thrust.
       const outward=start.clone().sub(center(j,t)).normalize()
-      if(input.dot(outward)>0&&!brake)safe.addScaledVector(outward,Math.min(input.dot(outward),Math.max(0,vel.dot(outward))))
+      if(input.dot(outward)>0&&!brake)safe.addScaledVector(outward,Math.min(input.dot(outward),Math.max(0,vel.clone().sub(motion(j,t)).dot(outward))))
       else vel.copy(beforeCommand)
       const rate=Math.max(3,2.4/Math.max(h,soon))
       const blend=1-Math.exp(-rate*h)
@@ -259,7 +259,8 @@ export class Flight {
       if(a.distanceTo(start)>r+h*(coast.length()+Math.max(130,bodies[j].speedBound))+.1)continue
       const b=center(j,t+h),x=start.clone().sub(a),y=next.clone().sub(b)
       if(closest(x,y).length()<r+.02+curvature){
-        next.copy(b).add(x.setLength(Math.max(r+.06,x.length())))
+        const buffer=bodies[j].id==='sol.bennu'?.0201:.06
+        next.copy(b).add(x.setLength(Math.max(r+buffer,x.length())))
         this.positionRemainder.set(0,0,0)
         vel.copy(this.circular(j));this.safetyBody=j;this.emergency=Math.max(t+2,this.emergency)
       }
@@ -381,8 +382,13 @@ export class Flight {
       // Only genuine Sol v2 records can omit the identity table. New data
       // binds every index, including departure and the emergency reference.
       if(!active.solar||data.systemId!==undefined||data.bodyIds!==undefined){
-        if(data.systemId!==active.id||!Array.isArray(data.bodyIds)||data.bodyIds.length!==bodies.length||
-          bodies.some((b,i)=>b.id!==data.bodyIds[i]))return false
+        if(data.systemId!==active.id||!Array.isArray(data.bodyIds))return false
+        const count=data.bodyIds.length
+        // Original Sol tables end at Neptune. Accept only that exact
+        // prefix, and only for flights referring to those original slots.
+        if(count!==bodies.length&&!(active.solar&&count===10))return false
+        if(bodies.some((b,i)=>i<count&&b.id!==data.bodyIds[i])||
+          [data.safetyBody,data.anchor?.body,data.trip?.body,data.trip?.departure?.body].some(i=>i!==undefined&&i>=count))return false
       }
       if(active.solar&&data.ephemeris===undefined)return this.upgrade(data,elapsed)
       if(data.ephemeris!==(active.solar?'de440s':'kepler-1')||!isTime(data.t)||!strong(elapsed)||elapsed<0||!isTime(data.t+elapsed)||

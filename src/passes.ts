@@ -36,7 +36,8 @@ const solarPasses:Pass[][]=[
   [{id:'spot',name:'Great Red Spot',region:[-20.16,-47.88]},{id:'jets',name:'Cloud belts'}],
   [{id:'rings',name:'Sunlit rings'},{id:'shadow',name:'Planet shadow'},{id:'hexagon',name:'Polar hexagon'}],
   [{id:'haze',name:'Polar haze'},{id:'cobalt',name:'Blue limb'}],
-  [{id:'vortex',name:'Dark vortex'},{id:'cirrus',name:'High clouds'}]
+  [{id:'vortex',name:'Dark vortex'},{id:'cirrus',name:'High clouds'}],
+  [{id:'nightingale',name:'Nightingale',region:[56.044,42.051]},{id:'osprey',name:'Osprey',region:[11.620,88.628]}]
 ]
 export let passes:Pass[][]
 systemTable(()=>{

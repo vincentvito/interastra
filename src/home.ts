@@ -9,12 +9,55 @@ const hero=find('#orbit')
 const canvas=find<HTMLCanvasElement>('#orbit-view')
 const controls=find('#orbit-tools')
 const motion=find<HTMLButtonElement>('#motion')
+const mobile=matchMedia(find<HTMLSourceElement>('#sunrise-poster').media)
+const video=find<HTMLVideoElement>('#sunrise')
+const videoMotion=find<HTMLButtonElement>('#video-motion')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const saveData=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
 let orbit:Awaited<ReturnType<typeof import('./orbitBackdrop.ts').startOrbit>>|undefined
 let starting=false,visible=false
+// Remember an explicit pause separately from suspending an offscreen video.
+let allowVideo=!saveData&&!reduced.matches
+
+function videoState(playing:boolean){
+  videoMotion.classList.toggle('playing',playing)
+  videoMotion.setAttribute('aria-label',playing?'Pause sunrise video':'Play sunrise video')
+}
+video.onplaying=()=>{
+  video.classList.add('loaded')
+  videoState(true)
+}
+video.onpause=()=>videoState(false)
+video.onerror=()=>{
+  video.classList.remove('loaded')
+  videoMotion.hidden=true
+}
+videoMotion.onclick=()=>{
+  allowVideo=video.paused
+  visibility()
+}
 function visibility(){
-  orbit?.setVisible(visible&&!document.hidden&&!document.querySelector('dialog[open]'))
+  const active=visible&&!document.hidden&&!document.querySelector('dialog[open]')
+  hero.classList.toggle('mobile',mobile.matches)
+  videoMotion.hidden=!mobile.matches||!!video.error
+  orbit?.setVisible(active&&!mobile.matches)
+  if(active&&mobile.matches&&allowVideo&&!video.error){
+    if(!video.src){
+      video.muted=true
+      video.src=video.dataset.src!
+    }
+    if(video.paused)void video.play().catch(error=>{
+      // Low Power Mode can require a tap. Leave the still and play button visible.
+      if(error.name!=='AbortError')allowVideo=false
+    })
+  }else video.pause()
+  if(active&&!mobile.matches&&!starting){
+    if(reduced.matches||saveData){
+      motion.textContent='Start orbit'
+      motion.onclick=()=>void begin()
+      controls.hidden=false
+    }else void begin()
+  }
 }
 async function begin(){
   if(starting||orbit)return
@@ -34,13 +77,6 @@ async function begin(){
 }
 const watch=new IntersectionObserver(([entry])=>{
   visible=entry.isIntersecting&&entry.intersectionRatio>=.001
-  if(visible&&!starting){
-    if(reduced.matches||saveData){
-      motion.textContent='Start orbit'
-      motion.onclick=()=>void begin()
-      controls.hidden=false
-    }else void begin()
-  }
   visibility()
 },{threshold:.001})
 // Let the browser finish scrolling to deep links before requesting the scene.
@@ -49,7 +85,14 @@ if(location.hash&&location.hash!=='#top'&&document.readyState!=='complete'){
 }else watch.observe(hero)
 document.addEventListener('visibilitychange',visibility)
 window.addEventListener('pageshow',visibility)
-reduced.addEventListener('change',()=>{if(reduced.matches)orbit?.pause()})
+mobile.addEventListener('change',visibility)
+reduced.addEventListener('change',()=>{
+  if(reduced.matches){
+    allowVideo=false
+    orbit?.pause()
+    visibility()
+  }
+})
 
 const detail=find<HTMLDialogElement>('#detail')
 const list=find('#entries')

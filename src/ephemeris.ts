@@ -50,7 +50,7 @@ export function coverage(utc:number){
 }
 // NAIF0012 leap-second kernel. 37 s TAI-UTC since 2017-01-01.
 // Unknown future leap seconds are deliberately not predicted.
-function tdb(utc:number){
+export function tdb(utc:number){
   const tt=utc-shift+37+32.184
   const m=6.239996+1.99096871e-7*tt
   return tt+.001657*Math.sin(m+.01671*Math.sin(m))

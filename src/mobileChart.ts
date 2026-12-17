@@ -61,7 +61,7 @@ export function drawGlobe(button:HTMLElement,texture:Texture,body:BodyRecord){
   const size=80
   canvas.width=canvas.height=size
   canvas.setAttribute('aria-hidden','true')
-  const c=canvas.getContext('2d')!
+  const c=canvas.getContext('2d',{willReadFrequently:true})!
   c.drawImage(source,0,0,size,size)
   const src=c.getImageData(0,0,size,size).data
   const out=c.createImageData(size,size)

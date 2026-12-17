@@ -222,6 +222,19 @@
     ]
   },
   {
+    "name": "Bennu",
+    "notes": [
+      {
+        "keywords": "asteroid rocks boulders surface rubble shape ridge spin rotating",
+        "text": "Bennu is a loose collection of rock held together by weak gravity. Its equator bulges out into a ridge, and it spins once every 4.3 hours."
+      },
+      {
+        "keywords": "nightingale sample osiris rex osprey collection nasa",
+        "text": "In October 2020, OSIRIS-REx touched down briefly at Nightingale, a rocky crater in Bennu’s northern hemisphere. The capsule returned about 122 grams of asteroid material to Earth in 2023."
+      }
+    ]
+  },
+  {
     "name": "Flight",
     "notes": [
       {

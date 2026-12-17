@@ -26,9 +26,13 @@ test('UTC epoch, ecliptic conversion, withheld interpolation samples and axial r
   const rotation=Rotation_EQJ_ECL()
   for(const time of [t,t+37.512,t+2223,t+7e6,-173.5]){
     for(const i of ids){
-      const d=RotateState(rotation,HelioState(bodies[i].name,utc(time)))
-      const actual=new V(d.x,d.z,-d.y).multiplyScalar(KM_PER_AU)
-      same(actual,previousFrame(()=>helio(i,time)),.12)
+      // Astronomy Engine covers only the original survey. Bennu has
+      // independent Horizons checkpoints in bennu.test.mjs.
+      if(bodies[i].id!=='sol.bennu'){
+        const d=RotateState(rotation,HelioState(bodies[i].name,utc(time)))
+        const actual=new V(d.x,d.z,-d.y).multiplyScalar(KM_PER_AU)
+        same(actual,previousFrame(()=>helio(i,time)),.12)
+      }
       same(center(i,time),helio(i,time).sub(helio(0,time)),.000001)
       near(basis(i,time).quaternion.length(),1,1e-6)
     }

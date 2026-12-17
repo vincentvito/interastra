@@ -77,11 +77,11 @@ async function report(req,env){
     const windowStart=new Date(Date.now()-29*86400000).toISOString().slice(0,10)+'T00:00:00Z'
     const launch='2026-12-14T08:15:20Z'
     const start=mode==='live'&&windowStart<launch?launch:windowStart
-    const {data}=await env.REPORTS.query({query:`SELECT toDate(timestamp) AS day, blob1 AS kind, blob2 AS detail, blob3 AS device, blob5 AS country, blob6 AS source, blob7 AS browser, blob8 AS os, count(*) AS n, sum(double1) AS ms, sum(double2) AS frames, sum(double3) AS firsts
+    const {data}=await env.REPORTS.query({query:`SELECT toDate(timestamp) AS day, blob1 AS kind, blob2 AS detail, blob3 AS device, blob5 AS country, blob6 AS source, blob7 AS browser, blob8 AS os, sum(_sample_interval) AS n, sum(double1 * _sample_interval) AS ms, sum(double2 * _sample_interval) AS frames, sum(double3 * _sample_interval) AS firsts
       FROM events.analyticsEngine.interastra_events
       WHERE timestamp >= $start AND blob4 = $mode
-      GROUP BY day, kind, detail, device, country, source, browser, os LIMIT 10000`,params:{start,mode}})
-    return Response.json({data,at:Date.now(),partial:data.length>=10000},{headers:{'Cache-Control':'private, no-store'}})
+      GROUP BY day, kind, detail, device, country, source, browser, os LIMIT 50000`,params:{start,mode}})
+    return Response.json({data,at:Date.now(),partial:data.length>=50000},{headers:{'Cache-Control':'private, no-store'}})
   }catch{return empty(503)}
 }
 export default {

@@ -1,24 +1,12 @@
 import type {Flight} from './flight.ts'
 import {levelFor,type Orbit,type Trip} from './navigation.ts'
 import {epoch} from './universe/physics.ts'
+import {InvalidTicket,consumeWarmClock,postFlight} from './clockWarm.ts'
 
 type Timing={ticket:string,due:number,receipt?:string}
 type Route={from:Orbit,start:number,limit:number,weatherT:number,destination:Orbit}
 type Reply=Route&{now:number,due:number,ticket?:string,receipt?:string}
 type Post=(endpoint:string,body:unknown)=>Promise<Reply>
-
-async function post(endpoint:string,body:unknown){
-  const res=await fetch('/_flight/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body),signal:AbortSignal.timeout(3500),credentials:'omit',cache:'no-store',redirect:'error'})
-  if(!res.ok){
-    if(res.status===403)throw new InvalidTicket()
-    throw Error('Timing unavailable')
-  }
-  const data=await res.json()
-  if(!Number.isSafeInteger(data?.now))throw Error('Missing server clock')
-  return data
-}
-class InvalidTicket extends Error {}
 
 // The same clock drives the map, flight, orbit, save and both views.
 // Once synchronized, a wall-clock adjustment cannot advance the simulation.
@@ -30,7 +18,7 @@ export class FlightClock {
   private retry=0
   readonly enabled:boolean
   readonly request:Post
-  constructor(enabled:boolean,request:Post=post){this.enabled=enabled;this.request=request}
+  constructor(enabled:boolean,request:Post=postFlight){this.enabled=enabled;this.request=request}
   get online(){return this.synced}
   now(){return this.offset===undefined?Date.now():this.offset+performance.now()}
   useSavedTime(t:number){
@@ -44,11 +32,20 @@ export class FlightClock {
     this.synced=true
   }
   async sync(){
-    if(!this.enabled)return
+    if(!this.enabled){consumeWarmClock();return}
     const version=++this.sample
     try{
-      const {now}=await this.request('time',{})
-      if(version!==this.sample)return
+      const warm=this.request===postFlight?consumeWarmClock():undefined
+      let now:number
+      if(warm){
+        const sample=await warm
+        if(version!==this.sample)return
+        now=sample.now+(performance.now()-sample.at)
+      }else{
+        const reply=await this.request('time',{})
+        if(version!==this.sample)return
+        now=reply.now
+      }
       // A local session begun far in the future must not freeze on reconnect.
       // Keep that session local until the next launch.
       if(version>1&&this.offset===undefined&&now<Date.now()-3000)return

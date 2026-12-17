@@ -1,5 +1,4 @@
 import * as T from 'three'
-import {Vector3 as V} from 'three'
 import {radianceInputs,bounceLight,bounceVars} from './bounce.ts'
 
 // Local material samples are projected in metres after mesh batching. A paint
@@ -81,34 +80,42 @@ export function environment(renderer:T.WebGLRenderer,inside:boolean){
   const width=512,height=256
   const data=new Uint16Array(width*height*4)
   const clamp=T.MathUtils.clamp
-  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
-    const u=(i+.5)/width,v=(j+.5)/height
-    const dir=new V(Math.cos((u-.5)*Math.PI*2)*Math.sin(v*Math.PI),-Math.cos(v*Math.PI),Math.sin((u-.5)*Math.PI*2)*Math.sin(v*Math.PI))
-    const {x,y,z}=dir
-    let r=.011,g=.019,b=.027
-    if(inside){
-      const light=(value:number,red:number,green:number,blue:number)=>{r+=value*red;g+=value*green;b+=value*blue}
-      const visor=clamp((-z-.47)*6,0,1)*clamp((.32-Math.abs(y-.03))*15,0,1)
-      light(visor,.36,.54,.85)
-      if(y>.24){
-        const rail=Math.abs(Math.abs(x/y)-.88)
-        const strip=Math.exp(-((z/y+.81)**2)*.62)
-        light(strip*(4*Math.exp(-rail*rail*262)+.44*Math.exp(-rail*rail*4)),1,.63,.32)
+  const cosU=new Float64Array(width),sinU=new Float64Array(width)
+  for(let i=0;i<width;i++){
+    const phi=((i+.5)/width-.5)*Math.PI*2
+    cosU[i]=Math.cos(phi);sinU[i]=Math.sin(phi)
+  }
+  for(let j=0;j<height;j++){
+    const theta=(j+.5)/height*Math.PI
+    const sinV=Math.sin(theta),y=-Math.cos(theta)
+    const row=j*width*4
+    for(let i=0;i<width;i++){
+      const x=cosU[i]*sinV,z=sinU[i]*sinV
+      let r=.011,g=.019,b=.027
+      if(inside){
+        const light=(value:number,red:number,green:number,blue:number)=>{r+=value*red;g+=value*green;b+=value*blue}
+        const visor=clamp((-z-.47)*6,0,1)*clamp((.32-Math.abs(y-.03))*15,0,1)
+        light(visor,.36,.54,.85)
+        if(y>.24){
+          const rail=Math.abs(Math.abs(x/y)-.88)
+          const strip=Math.exp(-((z/y+.81)**2)*.62)
+          light(strip*(4*Math.exp(-rail*rail*262)+.44*Math.exp(-rail*rail*4)),1,.63,.32)
+        }
+        if(z>.26){
+          light(Math.abs(y/z-.38)<.024&&Math.abs(x/z)<1.06?3.1:.13,1,.72,.5)
+        }
+        light(Math.pow(Math.max(0.,x),6)*.19,1,.82,.58)
+        light(y<-.5?.11:.046,.65,.52,.42)
+      }else{
+        const blue=clamp((-.02-y)*22,0,1)*.072
+        r+=blue*.258;g+=blue*.253;b+=blue*.242
+        const gleam=Math.exp(-((y+.11)**2)*150)*.085
+        r+=gleam*.31;g+=gleam*.44;b+=gleam*.58
       }
-      if(z>.26){
-        light(Math.abs(y/z-.38)<.024&&Math.abs(x/z)<1.06?3.1:.13,1,.72,.5)
-      }
-      light(Math.pow(Math.max(0.,x),6)*.19,1,.82,.58)
-      light(y<-.5?.11:.046,.65,.52,.42)
-    }else{
-      const blue=clamp((-.02-y)*22,0,1)*.072
-      r+=blue*.258;g+=blue*.253;b+=blue*.242
-      const gleam=Math.exp(-((y+.11)**2)*150)*.085
-      r+=gleam*.31;g+=gleam*.44;b+=gleam*.58
+      const offset=row+4*i
+      data[offset]=T.DataUtils.toHalfFloat(r);data[offset+1]=T.DataUtils.toHalfFloat(g)
+      data[offset+2]=T.DataUtils.toHalfFloat(b);data[offset+3]=T.DataUtils.toHalfFloat(1)
     }
-    const offset=4*(j*width+i)
-    data[offset]=T.DataUtils.toHalfFloat(r);data[offset+1]=T.DataUtils.toHalfFloat(g)
-    data[offset+2]=T.DataUtils.toHalfFloat(b);data[offset+3]=T.DataUtils.toHalfFloat(1)
   }
   const t=new T.DataTexture(data,width,height,T.RGBAFormat,T.HalfFloatType)
   t.mapping=T.EquirectangularReflectionMapping;t.needsUpdate=true

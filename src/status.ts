@@ -1,6 +1,7 @@
 const layer=document.getElementById('startup')!
 const text=document.getElementById('status-line')!
 const retry=document.getElementById('retry') as HTMLButtonElement
+const films=document.getElementById('watch-films') as HTMLAnchorElement|null
 const meter=document.getElementById('load-progress') as HTMLProgressElement
 const percent=document.getElementById('load-percent')!
 const size=document.getElementById('load-size')!
@@ -59,17 +60,23 @@ export function flightReady(){
   dismiss=window.setTimeout(()=>status(''),280)
 }
 
-export function status(line:string,action=false,label='Try again'){
+export function status(line:string,action=false,label='Try again',busy=!!line&&!action){
   clearTimeout(dismiss)
   clearTimeout(waiting)
   layer.classList.remove('ready')
   text.textContent=line
   layer.hidden=!line
+  if(films)films.hidden=true
   retry.textContent=label
   retry.hidden=!action
-  layer.setAttribute('aria-busy',line&&!action?'true':'false')
+  layer.setAttribute('aria-busy',busy?'true':'false')
   if(action)retry.focus({preventScroll:true})
 }
-export function failedGraphics(){
-  status('Interastra needs WebGL 2. Enable hardware acceleration or try another browser on this device.',true)
+export function failedGraphics(options?:{persistent?:boolean,message?:string}){
+  const persistent=!!options?.persistent
+  status(options?.message??'Interastra needs WebGL 2. Enable hardware acceleration or try another browser on this device.',!persistent,'Try again',false)
+  if(films){
+    films.hidden=false
+    if(persistent)films.focus({preventScroll:true})
+  }
 }

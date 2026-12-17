@@ -119,6 +119,7 @@ export function resolution(canvas:HTMLCanvasElement,maxEdge:number,apply:(w:numb
   let mode:Quality='auto',density=0
   let samples=0
   const budget=new FrameBudget()
+  const touch=matchMedia('(pointer:coarse)').matches
   function fit(){
     density=devicePixelRatio
     const r=raster(mode,budget.tier,innerWidth,innerHeight,density,maxEdge)
@@ -135,6 +136,7 @@ export function resolution(canvas:HTMLCanvasElement,maxEdge:number,apply:(w:numb
   resize()
   return {
     get mode(){return mode},
+    get fullSurvey(){return mode==='fine'||mode==='standard'||mode==='auto'&&!touch&&budget.tier<3},
     get cloudPixels(){return cloudBudget(mode,budget.tier)},
     set(value:unknown){
       const next=quality(value)

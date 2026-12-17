@@ -186,12 +186,12 @@ function groundPoint(f:Flight,i:number){
   const fmt=(n:number,pos:string,neg:string)=>Math.abs(n).toFixed(2)+'° '+(n<0?neg:pos)
   return 'The point on '+worldName(i)+' directly beneath us is near '+fmt(lat,'N','S')+', '+fmt(lon,'E','W')+day+'. Coordinates follow the rotating globe.'
 }
-const aliases:Record<string,number>={earth:0,terra:0,home:0,moon:1,luna:1,lunar:1,sun:2,mercury:3,venus:4,mars:5,jupiter:6,saturn:7,uranus:8,neptune:9}
+const aliases:Record<string,number>={earth:0,terra:0,home:0,moon:1,luna:1,lunar:1,sun:2,mercury:3,venus:4,mars:5,jupiter:6,saturn:7,uranus:8,neptune:9,bennu:10}
 // Include the system in the longest-literal match. A star whose name is a
 // prefix of the system name should not intercept a question about the system.
 export function references(text:string){
   if(!active.solar)return phrases(text,[...bodies.map(b=>searchKey(b.name)),searchKey(active.name)]).filter(i=>i<bodies.length)
-  const mentions=text.replace(/\bmoons\b/g,'').match(/\b(?:earth|terra|home|moon|luna|lunar|sun|mercury|venus|mars|jupiter|saturn|uranus|neptune)s?\b/g)??[]
+  const mentions=text.replace(/\bmoons\b/g,'').match(/\b(?:earth|terra|home|moon|luna|lunar|sun|mercury|venus|mars|jupiter|saturn|uranus|neptune|bennu)s?\b/g)??[]
   return Array.from(new Set(mentions.map(m=>aliases[m]??aliases[m.slice(0,-1)])))
 }
 const live=(reading:()=>string,world?:number):Reading=>({line:reading(),world,reading})
@@ -199,7 +199,7 @@ const live=(reading:()=>string,world?:number):Reading=>({line:reading(),world,re
 // orbital period is in years. Mean solar day follows angular rates.
 const periods:[number,number][]=[
   [.99726968,1.0000174],[0,0],[0,0],[58.6462,.2408467],[-243.018,.61519726],
-  [1.02595676,1.8808476],[.41354,11.862615],[.44401,29.447498],[-.71833,84.016846],[.67125,164.79132]
+  [1.02595676,1.8808476],[.41354,11.862615],[.44401,29.447498],[-.71833,84.016846],[.67125,164.79132],[-4.296061/24,1.19548]
 ]
 const span=(days:number)=>days<2?(days*24).toFixed(2)+' hours':days.toFixed(1)+' Earth days'
 export function almanacQuestion(f:Flight,s:string,focus:number,level?:'low'|'high'|'standard',mentioned=references(s)):Reading|undefined{
@@ -264,6 +264,7 @@ export function observe(f:Flight,s:string,focus:number,view?:Look,names=referenc
   }
   if(/\b(radius|diameter|how (?:big|wide|large|large across)|size of)\b/.test(s)){
     if(b.hole)return {line:subject(body)+' has a horizon radius of '+km(b.radius)+'. The apparent shadow radius for a distant observer is about '+km(b.hole.shadow)+'. There is no solid surface.',world:body}
+    if(b.id==='sol.bennu')return {line:'Bennu has a mean radius of about 245 metres. It measures roughly 567 by 545 by 499 metres along its three axes. A sphere of equal volume would be 489 metres across.',world:body}
     const size=(r:number)=>r<10?quantity(r)+' km':km(r)
     return {line:subject(body)+' has a mean radius of '+size(b.radius)+' and a mean diameter of '+size(2*b.radius)+'.',world:body}
   }

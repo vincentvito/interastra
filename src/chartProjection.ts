@@ -8,7 +8,7 @@ export let atlas:ReturnType<typeof orbitalAtlas>|undefined
 export let moon:number
 let main:number[]
 export type Scope=boolean|ChartLens
-const baseline=[.035,.017,.073,.024,.03,.027,.058,.048,.036,.033]
+const baseline=[.035,.017,.073,.024,.03,.027,.058,.048,.036,.033,.018]
 export let size:number[]
 const atlases=new WeakMap<typeof active,NonNullable<typeof atlas>>()
 systemTable(()=>{

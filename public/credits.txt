@@ -101,6 +101,26 @@ Engine supplies axes and long-range estimates. Terrain, stellar
 motion and weather are for visualization.
 Flight assistance and drives are fictional. No live telemetry.
 
+101955 Bennu
+NASA's Scientific Visualization Studio
+Data provided by NASA/University of Arizona/CSA/York University/MDA.
+https://svs.gsfc.nasa.gov/5069/
+OSIRIS-REx Laser Altimeter (OLA) v20 Poisson reconstruction, original
+and reduced meshes at true scale. The surface blends the OCAMS global
+albedo and panchromatic mosaics. The simulation adds light and shadows.
+NASA media guidelines apply. No endorsement is implied.
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+Motion and gravity use NASA/JPL Horizons Sun-centred states, the JPL
+Small-Body Database and the OSIRIS-REx NAIF orientation kernel v17.
+Positions outside the local 2020–2040 table are two-body estimates.
+The Nightingale and Osprey passes use the published site coordinates.
+https://ssd.jpl.nasa.gov/horizons/
+https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=101955
+https://naif.jpl.nasa.gov/pub/naif/pds/pds4/orex/orex_spice/spice_kernels/pck/bennu_v17.tpc
+https://ntrs.nasa.gov/citations/20210025301
+https://naif.jpl.nasa.gov/naif/rules.html
+
 World packages
 Additional systems use the supplied orbital elements and approximate
 Keplerian motion. Rendering, weather, atmospheres and black hole
@@ -127,20 +147,26 @@ https://www.cosmos.esa.int/web/gaia
 https://www.cosmos.esa.int/web/gaia/dpac/consortium
 https://doi.org/10.1051/0004-6361/202039657
 
-Homepage Earth orbit
-The moving scene illustrates a circular orbit at 425 km. Lighting and
-weather are artistic. The three JPEGs in /maps/orbit are reduced copies
-of the Blue Marble overview, the MODIS-derived storm density layer and
-the Solar System Scope cloud map credited above. The cloud adaptation
-retains CC BY 4.0. The homepage star field is procedural.
+Homepage Earth orbit and sunrise
+The scene illustrates a circular orbit at 425 km. The silent mobile
+video compresses time. Lighting and weather are artistic. The star field
+is procedural. Textures use the Blue Marble overview, MODIS-derived storm
+density and Solar System Scope clouds and night lights credited above.
+The Solar System Scope adaptations retain CC BY 4.0.
 
-Gallery photographs and homepage stills
-Interastra contributors, 2026. Captured from this simulator with the
-original Meridian ship. The website JPEGs under /views are offered under
+City lights in /maps/orbit/cities.jpg
+NASA Earth Observatory and the Black Marble team, Suomi NPP VIIRS
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+2016 grayscale composite, tile C1, cropped and resampled for the opening
+pass. Colour and intensity are simulated. NASA media guidelines apply.
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+Gallery photographs, homepage stills and sunrise video
+Interastra contributors, 2026. The JPEGs and MP4 under /views are offered under
 CC BY-SA 4.0 with the same exclusions for underlying third-party works.
 https://creativecommons.org/licenses/by-sa/4.0/
 Earth photographs include Blue Marble and MODIS imagery credited above.
-The sky uses the adapted HYG catalogue credited above.
+In-flight photographs use the adapted HYG catalogue credited above.
 
 Rendering    /    Three.js    /    https://threejs.org/
 

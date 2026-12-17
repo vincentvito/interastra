@@ -4,8 +4,8 @@ import type {bodies} from './system.ts'
 // Diffuse albedos and approximate broad-band reflected colours for the
 // exterior BRDF. A moving, rough reflection of the illuminated hemisphere
 // replaces the fixed bright half-dome at the bottom of the environment.
-const colours=[0x82b9fc,0xe1d5cc,0xffe4c7,0xbcb3aa,0xffdfad,0xff895f,0xffdfc2,0xffe9ba,0xa7e4eb,0x7ba9ee].map(c=>new Color(c))
-const reflectance=[.42,.14,0,.12,.73,.22,.54,.47,.47,.42]
+const colours=[0x82b9fc,0xe1d5cc,0xffe4c7,0xbcb3aa,0xffdfad,0xff895f,0xffdfc2,0xffe9ba,0xa7e4eb,0x7ba9ee,0xc4c0bd].map(c=>new Color(c))
+const reflectance=[.42,.14,0,.12,.73,.22,.54,.47,.47,.42,.044]
 export const radianceInputs={
   bounceBody:{value:new Vector4(0,0,0,0)},
   bounceSource:{value:new Vector3()},
@@ -21,7 +21,7 @@ export function worldBounce(b:(typeof bodies)[number],axis:Vector3,key:Vector3,s
   u.bounceSource.value.copy(key)
   if(slot!==undefined){
     u.bounceLight.value.copy(colours[slot]).multiplyScalar(reflectance[slot]*flux)
-    u.bounceAir.value=slot===0?1:slot>3?.45:0
+    u.bounceAir.value=slot===0?1:slot>3&&slot<=9?.45:0
   }else{
     u.bounceLight.value.set(b.color).multiplyScalar((b.source?.surface?.reflectivity??.37)*flux)
     u.bounceAir.value=Math.min(1,b.source?.atmosphere?.density??(b.source?.atmosphere?1:0))

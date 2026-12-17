@@ -1,8 +1,10 @@
 import './style.css'
 import {metrics} from './analytics.ts'
 import {status,failedGraphics,orbitProgress,progress} from './status.ts'
+import {PRIMARY_SPACE_GL,FALLBACK_SPACE_GL,clearGraphicsFailure,createWebGL2,rememberSpaceContext,resolveGraphicsFailure} from './webgl.ts'
 import {orbitFile} from './orbitFile.ts'
 import {journeyKey} from './universe/session.ts'
+import {isClockOrigin,warmClock} from './clockWarm.ts'
 
 // Match Three's anonymous image requests. Leave the first network slots to
 // the module graph and orbit pack. Don't warm Earth over a different save.
@@ -50,13 +52,16 @@ async function start(){
     return
   }
   const view=document.querySelector<HTMLCanvasElement>('#space')!
-  try{
-    if(!view.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
-      metrics.failure('graphics');failedGraphics()
-      return
-    }
-  }catch{metrics.failure('graphics');failedGraphics();return}
+  const gl=createWebGL2(view,PRIMARY_SPACE_GL,FALLBACK_SPACE_GL)
+  if(!gl.context||!gl.attrs){
+    metrics.failure('graphics')
+    failedGraphics(resolveGraphicsFailure({eventFired:gl.eventFired,unsupported:gl.unsupported}))
+    return
+  }
+  clearGraphicsFailure()
+  rememberSpaceContext(view,gl.context,gl.attrs)
   performance.mark('flight.webgl')
+  if(!preview&&isClockOrigin())warmClock()
   if(preview){
     const controller=new AbortController()
     const cancel=document.getElementById('cancel-start')!
@@ -87,7 +92,11 @@ async function start(){
     await Promise.all([series,game])
   }catch(e){
     if(e instanceof Error&&e.message==='Saved destination unavailable')return
-    if(e instanceof Error&&/WebGL context/i.test(e.message)){metrics.failure('graphics');failedGraphics();return}
+    if(e instanceof Error&&/WebGL context/i.test(e.message)){
+      metrics.failure('graphics')
+      failedGraphics(resolveGraphicsFailure({eventFired:true}))
+      return
+    }
     if(e instanceof Error&&e.message==='ephemeris'){
       metrics.failure('orbits')
       status('The orbit data could not be loaded. Your saved flight is safe. Check your connection and try again.',true)

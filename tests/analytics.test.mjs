@@ -90,3 +90,33 @@ test('Successful load timing bands and automated traffic stay separate from page
     assert(!JSON.stringify(out.at(-1)).includes(ua))
   }
 })
+test('Report query weights metrics by _sample_interval and flags partial at 50000 groups',async()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+  const calls=[]
+  let rowCount=49999
+  const env={VERIFY:publicKey.export({format:'jwk'}),REPORTS:{query(q){calls.push(q);return {data:Array.from({length:rowCount},()=>({}))}}}}
+  function signed(time){
+    const msg='Report '+time+'.live'
+    return msg+'.'+sign('sha256',Buffer.from(msg),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')
+  }
+  const read=()=>worker.fetch(new Request(host+'/_metrics/report',{headers:{origin:'null',authorization:signed(Date.now())}}),env)
+
+  const belowRes=await read()
+  assert.equal(belowRes.status,200)
+  const belowJson=await belowRes.json()
+  assert.equal(belowJson.partial,false)
+
+  rowCount=50000
+  const atLimitRes=await read()
+  assert.equal(atLimitRes.status,200)
+  const atLimitJson=await atLimitRes.json()
+  assert.equal(atLimitJson.partial,true)
+
+  const query=calls[0].query
+  assert.match(query,/sum\(_sample_interval\)\s+AS\s+n\b/)
+  assert.match(query,/sum\(double1\s*\*\s*_sample_interval\)\s+AS\s+ms\b/)
+  assert.match(query,/sum\(double2\s*\*\s*_sample_interval\)\s+AS\s+frames\b/)
+  assert.match(query,/sum\(double3\s*\*\s*_sample_interval\)\s+AS\s+firsts\b/)
+  assert.match(query,/LIMIT\s+50000\b/)
+  assert.doesNotMatch(query,/count\(\*\)|LIMIT\s+10000\b/)
+})

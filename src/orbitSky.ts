@@ -17,7 +17,7 @@ const vertexShader=`
 `
 const fragmentShader=`
   varying vec3 ray;
-  uniform sampler2D dayMap, cloudMap, vortex, nightMap;
+  uniform sampler2D dayMap, cloudMap, vortex, nightMap, cityMap;
   uniform vec3 sun;
   uniform float phase,spin,clockTime;
   const float R=${radius}.;
@@ -50,9 +50,24 @@ const fragmentShader=`
   }
   vec2 coord(vec3 n){
     n.yz=turn(-phase)*n.yz;
-    n.xy=turn(-1.28)*n.xy;
-    n.xz=turn(-.53)*n.xz;
-    return vec2(atan(n.z,n.x)/(2.*PI)+.5+spin,asin(clamp(n.y,-1.,1.))/PI+.5);
+    // Open over the western Mediterranean, heading east.
+    n.xy=turn(-.855)*n.xy;
+    return vec2(atan(-n.z,n.x)/(2.*PI)+.5+4./360.-spin,asin(clamp(n.y,-1.,1.))/PI+.5);
+  }
+  vec3 cityLights(vec2 uv,float lit,float cover,float mu){
+    // Higher resolution VIIRS radiance for the opening pass. Fade into
+    // the global map at the edges of the 0–32° E, 31–55° N tile.
+    vec2 p=((uv-.5)*vec2(360.,180.)-vec2(0.,31.))/vec2(32.,24.);
+    vec2 border=min(p,1.-p);
+    float tile=smoothstep(0.,.07,min(border.x,border.y));
+    float farField=texture2D(nightMap,uv).r;
+    float local=texture2D(cityMap,p).r;
+    float halo=texture2D(cityMap,p,2.8).r;
+    float core=mix(farField,local,tile);
+    float glow=mix(farField,halo,tile);
+    float night=1.-smoothstep(-.18,-.015,lit);
+    float strength=night*(1.-.72*cover)*smoothstep(.02,.24,mu);
+    return strength*(vec3(1.57,.99,.53)*pow(core,1.45)+vec3(.41,.17,.046)*glow);
   }
   float clouds(vec3 n){
     vec2 uv=coord(n);
@@ -88,14 +103,14 @@ const fragmentShader=`
     vec3 ground=sea*(vec3(.24,.34,.54)+sqrt(facing)*warm*1.18);
     ground+=sparkle*water*warm*(.35+.42*(1.-mu))*twilight;
     ground*=1.-.57*shadow;
-    vec3 lights=texture2D(nightMap,uv).rgb;
-    ground+=lights*vec3(1.9,1.23,.69)*(1.-smoothstep(-.18,.035,lit));
     float bevel=clamp(.72+2.7*(h-shading),.23,1.33);
     // Blue skylight keeps the cloud relief visible near the terminator.
-    vec3 high=vec3(.12,.17,.26)+bevel*(vec3(.32,.37,.46)+warm*(.31*twilight+.56*sqrt(facing)));
+    vec3 high=vec3(.055,.093,.16)+bevel*(vec3(.135,.19,.275)+warm*(.52*twilight+.78*sqrt(facing)));
     vec3 color=mix(ground,high,1.-pow(max(.0,1.-h),1.58));
+    color*=mix(vec3(.47,.59,.74),vec3(1.),twilight);
+    color+=cityLights(uv,lit,h,mu);
     float haze=exp(-mu*4.65);
-    color=mix(color,vec3(.16,.41,.74)*(.61+.39*twilight),haze*.67);
+    color=mix(color,vec3(.16,.41,.74)*(.48+.52*twilight),haze*.59);
     return color;
   }
   void main(){
@@ -111,7 +126,9 @@ const fragmentShader=`
     color+=mix(vec3(.45,.73,1.),vec3(1.,.78,.52),nearSun)*exp(-abs(edge)*.088)*.52;
     float glare=.018/(dist+.015)+.49*exp(-dist*17.)+.76*exp(-dist*62.);
     float spike=exp(-abs(d.y-sun.y)*530.)*exp(-dist*11.);
-    color+=vec3(1.,.54,.23)*(glare+.33*spike)+vec3(1.,.9,.67)*(1.-smoothstep(.0046,.006,dist));
+    float rise=smoothstep(-.365,-.346,sun.y);
+    float disc=(1.-smoothstep(.0046,.006,dist))*step(0.,edge);
+    color+=vec3(1.,.54,.23)*(glare*mix(.21,1.,rise)+.33*spike*rise)+vec3(1.,.9,.67)*disc;
     color+=vec3((rand(gl_FragCoord.xy)-.5)*.008);
     gl_FragColor=vec4(color,1.);
   }
@@ -119,13 +136,14 @@ const fragmentShader=`
 
 export async function orbitalSky(eye:T.PerspectiveCamera,sun:T.Vector3){
   const load=new T.TextureLoader()
-  const [dayMap,cloudMap,vortex,nightMap]=await Promise.all([
-    'maps/orbit/continents.jpg','maps/orbit/weather.jpg','maps/orbit/cyclone.jpg','maps/2k_earth_nightmap.jpg'
+  const [dayMap,cloudMap,vortex,nightMap,cityMap]=await Promise.all([
+    'maps/orbit/continents.jpg','maps/orbit/weather.jpg','maps/orbit/cyclone.jpg','maps/2k_earth_nightmap.jpg','maps/orbit/cities.jpg'
   ].map(path=>load.loadAsync('/'+path)))
   for(const map of [dayMap,cloudMap,nightMap])map.wrapS=T.RepeatWrapping
   cloudMap.wrapT=T.RepeatWrapping
+  cityMap.anisotropy=4
   const uniforms={
-    dayMap:{value:dayMap},cloudMap:{value:cloudMap},vortex:{value:vortex},nightMap:{value:nightMap},
+    dayMap:{value:dayMap},cloudMap:{value:cloudMap},vortex:{value:vortex},nightMap:{value:nightMap},cityMap:{value:cityMap},
     sun:{value:sun},phase:{value:0},spin:{value:0},clockTime:{value:0},
     inverseProjection:{value:eye.projectionMatrixInverse},orientation:{value:new T.Matrix3()}
   }

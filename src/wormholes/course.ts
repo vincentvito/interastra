@@ -57,7 +57,7 @@ export function placeGate(f:Flight,attitude:Quaternion){
     throw Error('Brake with X before opening a wormhole.')
   // Leave the manual brake's prediction margin free even if looking
   // straight down. At very low altitude divert the mouth above the limb.
-  const margin=active.solar?2:Math.min(2,b.guard*.06)+.5*b.accelerationBound
+  const margin=b.id==='sol.bennu'?.023:active.solar?2:Math.min(2,b.guard*.06)+.5*b.accelerationBound
   const room=range-b.guard-margin
   const distance=Math.min(4.6,Math.max(.42,.61*room))
   const radius=distance*.202

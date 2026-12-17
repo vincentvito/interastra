@@ -168,7 +168,7 @@ test('Every bundled object, parking level and named pass supports arrival, reloa
   }
   assert.deepEqual(failures,[])
   assert.equal(systems,16)
-  assert.equal(objects,74)
+  assert.equal(objects,75)
   context.diagnostic(stops+' level/pass combinations on '+objects+' objects')
   assert.ok(stops>=360)
 })

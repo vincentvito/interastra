@@ -20,7 +20,8 @@ const solarNotes=[
   'Jupiter is the largest planet. The pale bands and darker belts are clouds in an atmosphere rich in hydrogen and helium.',
   'Saturn’s rings are made of countless orbiting fragments, mostly water ice. Our arrival orbit gives us a view across the rings from above their plane.',
   'Uranus spins almost on its side. The orientation of its poles makes the seasons unusually long and extreme.',
-  'Neptune is the outermost of the eight planets. From its distance the Sun is a very small, bright point.'
+  'Neptune is the outermost of the eight planets. From its distance the Sun is a very small, bright point.',
+  'Bennu is a loose pile of carbon-rich rock. OSIRIS-REx collected a sample at Nightingale in 2020 and returned it to Earth in 2023.'
 ]
 export type Instruction='recenter'|'dim'|'bright'|'mute'|'unmute'|'guide'
 export type Answer=StarReply&{source?:string,system?:boolean,world?:number,options?:number[],preview?:number,action?:Instruction,level?:Level,turn?:boolean,live?:boolean,pass?:string,science?:Topic}
@@ -95,7 +96,7 @@ export function report(f:Flight){
     const pace=frameName+' frame speed is '+speed(f.velocity.length())+'.'
     if(f.trip)return prefix+f.phase+' toward '+bodies[f.trip.body].name+'. Orbit in '+duration(f.remaining)+' at '+arrival(f.t,f.trip.destination.start)+'. '+pace
     if(!ref.local)return prefix+f.phase+' flight in deep space, '+km(f.position.length())+' from the origin. '+pace
-    const height=b.hole?km(f.altitude+b.radius)+' from the centre':(f.altitude<10?quantity(f.altitude)+' km':km(f.altitude))+' above the mean radius'
+    const height=b.hole?km(f.altitude+b.radius)+' from the centre':(f.altitude<10&&b.id!=='sol.bennu'?quantity(f.altitude)+' km':km(f.altitude))+' above the mean radius'
     return prefix+(f.anchor?'Orbiting ':f.phase+' flight near ')+b.name+', '+height+'. Local speed is '+speed(ref.velocity.length())+'.'
   }
   if(f.trip)return f.phase+' toward '+bodies[f.trip.body].name+'. Orbit in '+duration(f.remaining)+' at '+arrival(f.t,f.trip.destination.start)+'. Earth-relative speed is '+speed(f.velocity.length())+'.'
@@ -139,7 +140,7 @@ export function companion(f:Flight,view?:Look,motion=()=>1,invertPitch=()=>false
     const names=matched?.ids.filter(i=>i<bodies.length)
     // Remove an explicitly named origin. “From Earth to Mars” and
     // “If we left Earth for Mars” both plan from the ship's real state.
-    const destinationText=!active.solar?s:s.replace(/\b(?:from|leave|left|leaving)\s+(?:the\s+)?(?:earth|luna|moon|sun|mars|mercury|venus|jupiter|saturn|uranus|neptune)\b/g,'')
+    const destinationText=!active.solar?s:s.replace(/\b(?:from|leave|left|leaving)\s+(?:the\s+)?(?:earth|luna|moon|sun|mars|mercury|venus|jupiter|saturn|uranus|neptune|bennu)\b/g,'')
     const subjects=matched?.spans.filter(m=>!tripRequest.test(s)||!origin.test(s.slice(0,m.at))).map(m=>m.id)
     const identified=subjects?subjects.find(n=>n<bodies.length)??-1:solarLocation(destinationText)
     const namedSites=subjects?.filter(n=>n>bodies.length).map(n=>sites[n-bodies.length-1])
@@ -299,7 +300,7 @@ export function companion(f:Flight,view?:Look,motion=()=>1,invertPitch=()=>false
     }
     if(/\b(gravity|gravitational|weight)\b/.test(s)){
       const field=b.mu/(b.radius*b.radius)*1000
-      return {line:name+' has a gravity of about '+field.toFixed(2)+' m/s² at its mean radius. At our distance its pull is '+(b.mu*1000/range**2).toPrecision(3)+' m/s².',world:i}
+      return {line:name+' has a gravity of about '+(field<.01?field.toPrecision(3):field.toFixed(2))+' m/s² at its mean radius. At our distance its pull is '+(b.mu*1000/range**2).toPrecision(3)+' m/s².',world:i}
     }
     if(/\b(period|one orbit|orbital time|round trip)\b/.test(s)&&f.anchor&&(named<0||named===f.anchor.body)){
       const a=f.anchor

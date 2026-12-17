@@ -30,8 +30,16 @@ import {wormholeLens,type LensFrame} from './wormholes/lens.ts'
 import {innerGlass} from './laminate.ts'
 import {angles,initialPose} from './attitude.ts'
 import {setExterior,type ExteriorPose} from './pointing.ts'
+import {takeSpaceContext} from './webgl.ts'
 export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false){
-  const render=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
+  const gl=takeSpaceContext(canvas)
+  const render=new T.WebGLRenderer({
+    canvas,
+    context:gl?.context,
+    antialias:gl?.attrs.antialias??true,
+    powerPreference:gl?.attrs.powerPreference??'high-performance',
+    alpha:false
+  })
   render.autoClear=false
   render.shadowMap.enabled=true
   render.shadowMap.type=T.PCFShadowMap
@@ -44,7 +52,8 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
     const b=bodies[flight.nearest],a=b.source?.atmosphere
     return flight.altitude<2*b.radius&&!!(a?.cloudCoverage??a?.cloudMap)
   })
-  let interior=environment(render,true),exterior=environment(render,false)
+  let interior:T.Texture|undefined,exterior=environment(render,false)
+  const ensureInterior=()=>interior??=environment(render,true)
   const craft=new T.Scene(),eye=new T.PerspectiveCamera(57,1,.009,160)
   const sun=new T.DirectionalLight(0xffe0b7,4.62)
   sun.shadow.mapSize.set(2048,2048)
@@ -108,12 +117,20 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
     space.unbind()
     post.unbind();secondary.unbind()
     sun.shadow.map?.dispose()
-    interior.dispose();exterior.dispose()
+    interior?.dispose();interior=undefined;exterior.dispose()
   }
   function recover(){
-    interior=environment(render,true);exterior=environment(render,false)
+    if(view.inside)interior=environment(render,true)
+    exterior=environment(render,false)
     prevInside=null
     render.resetState()
+  }
+  function warmCockpit(){
+    if(interior)return
+    const env=ensureInterior()
+    if(prevInside===null)craft.environment=env
+    render.compile(craft,eye)
+    if(!view.inside)craft.environment=exterior
   }
   function replaceSpace(next:Scenery){
     next.camera.aspect=space.camera.aspect
@@ -164,6 +181,13 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
         eye.near=.009;eye.fov=59+5.9*(1-T.MathUtils.smoothstep(eye.aspect,1.32,1.704))
       }else{
         setExterior(eye,view,ratio,attitude)
+        // Shorten the boom if it would swing through a boulder.
+        const i=flight.nearest
+        if(bodies[i].id==='sol.bennu'){
+          const rel=flight.position.clone().sub(center(i,flight.t))
+          const inward=-rel.clone().normalize().dot(eye.position.clone().applyQuaternion(attitude).normalize())
+          if(inward>0)eye.position.clampLength(0,1000*(rel.length()-.296)/inward)
+        }
       }
       eye.fov+=motion*((seat?3.8:6.4)*surge-1.23*(departure?.ignition??0))+2.7*crest
       if(link){
@@ -187,9 +211,13 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
         sun.shadow.normalBias=seat?.0015:.013
         sun.shadow.bias=seat?-.000009:-.000067
         sun.shadow.radius=seat?2.2:1.45
-        craft.environment=seat?interior:exterior
+        craft.environment=seat?ensureInterior():exterior
       }
       const c=space.camera
+      if('eyeOffset' in space){
+        space.eyeOffset.copy(eye.position).applyQuaternion(attitude).multiplyScalar(.001)
+        space.survey.full=display.fullSurvey
+      }
       c.quaternion.copy(attitude).multiply(eye.quaternion)
       c.fov=eye.fov;c.updateProjectionMatrix()
       const main=lightSource(flight.position,flight.t)
@@ -288,5 +316,5 @@ export function graphics(canvas:HTMLCanvasElement,flight:Flight,firstEarth=false
   function hitsGlass(ray:T.Raycaster){
     return ray.intersectObject(glass.pane,false).length>0
   }
-  return {view,attitude,draw,eye,get space(){return space},replaceSpace,render,cabin,beacon,hitsGlass,cut,display,recover,releaseBindings,dispose,get loadClass(){return loadClass}}
+  return {view,attitude,draw,eye,get space(){return space},replaceSpace,render,cabin,beacon,hitsGlass,cut,display,recover,warmCockpit,releaseBindings,dispose,get loadClass(){return loadClass}}
 }

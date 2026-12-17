@@ -11,8 +11,16 @@
   Cache-Control: public, max-age=3600
 /worlds/*
   Content-Disposition: attachment
+  Cache-Control: public, max-age=86400
 /downloads/*
   Content-Disposition: attachment
+  Cache-Control: public, max-age=86400
+/flights/*
+  Cache-Control: public, max-age=86400
+/portraits/*
+  Cache-Control: public, max-age=86400
+/comparisons/*
+  Cache-Control: public, max-age=86400
 /
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /creator/

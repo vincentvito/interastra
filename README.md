@@ -37,15 +37,19 @@ Use **Shift** to boost, **−/+** to adjust thrust, **S** to reverse, **I/K** to
 
 Finish an active autopilot course first, or close the chart and press **Brake (X)** to take over and slow down. Opening a wormhole temporarily sets an assisted approach speed. You control the thrust. Normal transit takes about five seconds. Reduced motion uses a shorter dissolve.
 
+For a close look at **Bennu**, press **N** and choose **Bennu** between the Moon and Mars. Standard orbit frames the asteroid at 780 m above its mean radius. Choose Low at 110 m to inspect boulders, or High at 1.2 km for a wider view. Automatic favors the sunlit ridge. Nightingale and Osprey follow specific sites as the asteroid turns. The map forecasts their lighting.
+
+Manual thrust starts at up to 10 m/s near Bennu. With assistance and tracking active, hold **A/D** to move sideways around the asteroid, **I/K** to move up or down, and **Space/S** to move closer or back out. **X** brakes and **R** recenters. The altimeter uses the mean radius. Actual clearance varies over the terrain.
+
 With the [timing service](verification/README.md) running, the flight computer shows **Server timing active** for Solar System trips that start in orbit. Once the server confirms the elapsed time, it shows **Travel time verified**. Keep flying if the service is unavailable. Manual flight, courses changed in transit and installed worlds remain local.
 
 Use a recent desktop browser with WebGL 2 and hardware acceleration. Landscape touch controls are experimental. A cold Solar System visit loads approximately 26 MB. Automatic rendering targets 30 FPS. The web edition uses smaller textures, the original Meridian hull and synthesized audio. Optional speech depends on device support.
 
 ## Experiences
 
-Open **Menu → Experiences** in the Solar System. Choose **Earthrise**, **Moon games**, **Saturn Run**, **Great Red Spot** or **Northern lights**. **Open map** previews an editable route. Closing it keeps your current course. Only the cockpit map can engage autopilot.
+Open **Menu → Experiences** in the Solar System. Choose **Earthrise**, **Moon games**, **Saturn Run**, **Great Red Spot**, **Northern lights** or **Visiting Bennu**. **Open map** previews an editable route. Closing it keeps your current course. Only the cockpit map can engage autopilot.
 
-The suggested Earthrise flight from Earth takes about two and a half minutes at the default speed. The ship holds its initial heading for seven seconds, climbs past Earth and follows the lunar horizon around the far side. Watch the middle of the windshield as Earth rises. The cockpit stays clear for another 20 seconds after orbital insertion. Slower speed settings extend the trip. In lunar orbit, **Choose game** offers Moon Rally and Moonshot. In Saturn orbit, **Play now** launches Saturn Run.
+The suggested Earthrise flight from Earth takes about two and a half minutes at the default speed. The ship holds its initial heading for seven seconds, climbs past Earth and follows the lunar horizon around the far side. Watch the middle of the windshield as Earth rises. The cockpit stays clear for another 20 seconds after orbital insertion. Slower speed settings extend the trip. In lunar orbit, **Choose game** offers Moon Rally and Moonshot. In Saturn orbit, **Play now** launches Saturn Run. At Bennu, **View Bennu** recenters your cockpit view.
 
 ## Games in orbit
 

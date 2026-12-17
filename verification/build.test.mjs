@@ -17,7 +17,7 @@ test('The Worker planner matches the full JPL series across the baked years',asy
   assert.equal(until,Date.UTC(2032,0,1)/1000)
   for(const utc of [from,epoch+30011372.579,until-365*86400]){
     const reference=new Flight(utc-epoch),compact=new module.Flight(utc-epoch)
-    for(const body of [1,2,3,4,5,6,7,8,9]){
+    for(const body of [1,2,3,4,5,6,7,8,9,10]){
       const speed=body===9?.001*light:light
       const args=[body,speed,'low',body===1?'earthrise':undefined]
       const plan=reference.plan(...args)

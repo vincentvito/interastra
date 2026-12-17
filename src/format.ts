@@ -4,8 +4,9 @@ const whole=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
 const small=new Intl.NumberFormat('en-US',{maximumFractionDigits:3})
 const slow=new Intl.NumberFormat('en-US',{maximumSignificantDigits:3})
 // A complete orbit around a small body can fit inside a single kilometre.
-// Keep the old Sol instruments and show metre-scale ranges in small systems.
-export const km=(n:number)=>(!active.solar&&Math.abs(n)<10?small:whole).format(n)+' km'
+// Sol's asteroid instruments use metres below one kilometre.
+export const km=(n:number)=>active.solar&&Math.abs(n)<1?whole.format(n*1000)+' m':
+  (Math.abs(n)<10?small:whole).format(n)+' km'
 // Keep orbital speeds legible and reserve 100% for cruise at the cap.
 export function lightPercent(v:number){
   const pct=v/light*100
@@ -16,7 +17,7 @@ export function lightPercent(v:number){
   return pct.toFixed(Math.min(5,Math.max(2,1-Math.floor(Math.log10(pct)))))+'% c'
 }
 export function speed(v:number){
-  if(!active.solar&&v>0&&v<.01)return slow.format(v*1000)+' m/s'
+  if(v>0&&v<.01)return slow.format(v*1000)+' m/s'
   return v>=light*.01?(v/light*100).toFixed(v>light*.99995?0:2)+'% c':v>=100?whole.format(v)+' km/s':
     v>=1?v.toFixed(2)+' km/s':whole.format(v*1000)+' m/s'
 }

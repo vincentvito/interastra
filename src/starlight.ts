@@ -6,7 +6,7 @@ import {solarPower} from './universe/physics.ts'
 // albedos from the JPL table, Moon and solar V band from NASA fact
 // sheets. A diffuse sphere is an approximation, particularly for a
 // crescent, ring shadows and strongly backscattering regolith.
-const geometric=[.367,.12,0,.106,.65,.150,.52,.47,.51,.41]
+const geometric=[.367,.12,0,.106,.65,.150,.52,.47,.51,.41,.044]
 export function apparentMagnitude(i:number,ray:V,solar:V){
   const b=bodies[i]
   if(b.hole)return Infinity
