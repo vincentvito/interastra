@@ -11,6 +11,8 @@ interface Controls {
   release:()=>void
   switchView:()=>void
   exterior:()=>void
+  moonGames?:()=>void
+  resumeCourse?:()=>void
   experiences?:{
     orbit:()=>string|undefined
     available:(item:Experience)=>boolean
@@ -19,7 +21,7 @@ interface Controls {
   }
 }
 
-export function orbitMenu({release,switchView,exterior,experiences:activities}:Controls){
+export function orbitMenu({release,switchView,exterior,moonGames,resumeCourse,experiences:activities}:Controls){
   document.body.classList.add('orbit-home')
   const tools=document.createElement('div')
   tools.id='flight-tools'
@@ -163,6 +165,32 @@ export function orbitMenu({release,switchView,exterior,experiences:activities}:C
     const item=experiences.find(e=>e.key==='impact')
     if(item&&activities?.impactReady())activities.choose(item)
   }
+  const moonPill=document.createElement('button')
+  moonPill.id='play-moon-games'
+  moonPill.type='button'
+  moonPill.hidden=true
+  moonPill.textContent='Moon games'
+  moonPill.setAttribute('aria-label','Play Moon Rally or Moonshot')
+  moonPill.onclick=()=>{
+    moonPill.blur()
+    moonGames?.()
+  }
+  const resumePrompt=document.createElement('aside')
+  resumePrompt.id='resume-course'
+  resumePrompt.hidden=true
+  resumePrompt.setAttribute('aria-label','Resume autopilot course')
+  resumePrompt.innerHTML=`
+    <span class="rc-text">Autopilot disengaged</span>
+    <button type="button" class="rc-cta"></button>
+    <button type="button" class="rc-close" aria-label="Dismiss">×</button>`
+  const resumeCta=resumePrompt.querySelector<HTMLButtonElement>('.rc-cta')!
+  resumeCta.onclick=()=>{
+    resumePrompt.hidden=true
+    resumeCourse?.()
+  }
+  resumePrompt.querySelector<HTMLButtonElement>('.rc-close')!.onclick=()=>{
+    resumePrompt.hidden=true
+  }
   const supportPrompt=document.createElement('aside')
   supportPrompt.id='support-prompt'
   supportPrompt.hidden=true
@@ -182,8 +210,8 @@ export function orbitMenu({release,switchView,exterior,experiences:activities}:C
     markSupportPromptSeen()
     supportPrompt.hidden=true
   }
-  tools.append(invitation,camera,trigger)
-  document.body.append(tools,menu,supportPrompt)
+  tools.append(invitation,moonPill,camera,trigger)
+  document.body.append(tools,menu,supportPrompt,resumePrompt)
 
   camera.onclick=event=>{
     if(event.detail)camera.blur()
@@ -226,6 +254,16 @@ export function orbitMenu({release,switchView,exterior,experiences:activities}:C
     },
     inviteImpact(visible:boolean){
       if(invitation.hidden===visible)invitation.hidden=!visible
+    },
+    inviteMoonGames(visible:boolean){
+      if(moonPill.hidden===visible)moonPill.hidden=!visible
+    },
+    showResume(destination:string){
+      resumeCta.textContent='Resume '+destination
+      resumePrompt.hidden=false
+    },
+    hideResume(){
+      if(!resumePrompt.hidden)resumePrompt.hidden=true
     },
     openImpact(){
       const selected=rows.find(({item})=>item.key==='impact')

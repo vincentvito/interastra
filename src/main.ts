@@ -20,7 +20,7 @@ import {boarding} from './boarding.ts'
 import {driveState} from './driveState.ts'
 import {exteriorReadout} from './exteriorReadout.ts'
 import {seatResponse} from './seat.ts'
-import {earthriseApproach,firstOrbit,lunarStage} from './navigation.ts'
+import {earthriseApproach,firstOrbit,levelFor,lunarStage,type Orbit} from './navigation.ts'
 import {departureCourse,lastLook} from './departure.ts'
 import {driftFrame} from './passage.ts'
 import {narrate} from './narration.ts'
@@ -207,28 +207,43 @@ const portal=wormholes(f,g.attitude,g.render,{
     if(note)message(note+(canSave?'':'  ·  Session only'))
   }
 })
+let interruptedCourse:{body:number,limit:number,level:Level,pass?:string,name:string,until:number}|undefined
+function clearInterrupted(){
+  interruptedCourse=undefined
+  controls.hideResume()
+}
+function startAutopilot(origin?:Orbit){
+  clearInterrupted()
+  portal.end()
+  timer.clear()
+  metrics.course(active.solar?bodies[f.trip!.body].name:undefined)
+  if(active.solar&&f.trip!.destination.pass===earthrise.pass)metrics.earthrise('engaged')
+  arrivalTurn=true;watching=undefined;tracking=true;following=true;announced=false;wasFlying=true;free=false;sound.stopVoice();sound.cue('course')
+  const p=f.trip!
+  departure=departureCourse(p,g.attitude)
+  settings.departure=departure.sample(f.t,f.velocity.length())
+  previousAge=0
+  // Switch smoothly to the exterior camera with the best initial departure framing.
+  // Dragging, zooming or switching back to cockpit remains immediately available.
+  v.exteriorFrame=undefined
+  customZoom=false
+  trackingShot=false
+  returning=undefined
+  Object.assign(v,framing(),{distance:exteriorDistance,yaw:0,pitch:0})
+  if(v.inside)toggle(false,false)
+  const destination=spokenName(p.body)
+  sound.speak('Course confirmed for '+destination+'.'+(p.departure?' Preparing for departure.':''))
+  message(bodies[f.trip!.body].name+'  ·  Autopilot engaged')
+  if(active.solar)void timer.depart(origin)
+  save()
+}
 function buildChart(reuse?:T.WebGLRenderer){
   return navigation(f,g.space.tex,(engaged,origin)=>{
     if(engaged)impactTrip=impactRequest&&f.trip?.body===active.home?f.trip:null
     impactRequest=false
     resetKeys()
     if(!engaged)sound.cue('close')
-    if(engaged){
-      portal.end()
-      timer.clear()
-      metrics.course(active.solar?bodies[f.trip!.body].name:undefined)
-      if(active.solar&&f.trip!.destination.pass===earthrise.pass)metrics.earthrise('engaged')
-      arrivalTurn=true;watching=undefined;tracking=true;announced=false;wasFlying=true;free=false;sound.stopVoice();sound.cue('course')
-      const p=f.trip!
-      departure=departureCourse(p,g.attitude)
-      previousAge=0
-      const destination=spokenName(p.body)
-      sound.speak('Course confirmed for '+destination+'.'+(p.departure?' Preparing for departure.':''))
-      centerView(true,true)
-      message(bodies[f.trip!.body].name+'  ·  Autopilot engaged')
-      if(active.solar)void timer.depart(origin)
-      save()
-    }
+    if(engaged)startAutopilot(origin)
   },click,i=>{
     if(!f.anchor)return
     portal.end()
@@ -647,6 +662,7 @@ function openMap(){
   chart()
 }
 function chart(target?:number,pct?:number,altitude?:Level,turn=false,pass?:string){
+  clearInterrupted()
   endImpact()
   dismissIntro()
   if(!v.inside||!started)toggle(true,false)
@@ -658,6 +674,7 @@ function chart(target?:number,pct?:number,altitude?:Level,turn=false,pass?:strin
   if(target!==undefined)metrics.target(active.solar?bodies[target].name:undefined)
 }
 function openWormholes(){
+  clearInterrupted()
   endImpact()
   dismissIntro()
   if(!v.inside||!started)toggle(true,false)
@@ -732,6 +749,16 @@ const controls=orbitMenu({
   release:()=>{endImpact();resetKeys()},
   switchView:()=>toggle(),
   exterior:()=>{if(v.inside)toggle(false)},
+  moonGames:()=>{if(currentOrbit()==='sol.moon')g.beacon.moon.click()},
+  resumeCourse:()=>{
+    const course=interruptedCourse
+    clearInterrupted()
+    if(!course||f.trip||!bodies[course.body])return
+    const origin=f.anchor??undefined
+    const plan=f.plan(course.body,course.limit,course.level,course.pass)
+    if(plan.valid&&f.engage(plan))startAutopilot(origin)
+    else chart(course.body,(course.limit/light)*100,course.level,false,course.pass)
+  },
   experiences:!isolated?{
     orbit:currentOrbit,
     impactReady:()=>canWatch(f),
@@ -774,6 +801,12 @@ function manual(translate=false){
   dismissIntro()
   timer.clear()
   if(f.trip){
+    const cancelled=f.trip
+    interruptedCourse={
+      body:cancelled.body,limit:cancelled.limit,level:levelFor(cancelled.destination),
+      pass:cancelled.destination.pass,name:bodies[cancelled.body].name,until:performance.now()+20000
+    }
+    controls.showResume(interruptedCourse.name)
     metrics.cancel('takeover')
     resetKeys()
     free=false
@@ -1328,7 +1361,10 @@ function frame(now:number){
       !controls.menu.open&&!g.beacon.menu.open&&!portal.locked&&!g.cut.active,
     settings.setting,manualSpeeds.indexOf(settings.setting),manualSpeeds.length
   )
+  if(interruptedCourse&&(f.trip||portal.active||now>interruptedCourse.until))clearInterrupted()
   controls.inviteImpact(f.t<inviteUntil&&!settings.hidden&&!portal.active&&canWatch(f))
+  controls.inviteMoonGames(active.solar&&currentOrbit()==='sol.moon'&&!f.trip&&!settings.earthrise&&!settings.hidden&&
+    !portal.active&&!impact&&!planning&&!dialog.isOpen()&&!controls.menu.open&&!g.beacon.menu.open)
   const engines=driveState(f,driveInput,keys.boost,settings.setting,seat.load)
   readout(f,engines,now,!impact&&!v.inside&&!g.cut.active&&!settings.hidden&&!planning&&!dialog.isOpen()&&
     !controls.menu.open&&!g.beacon.menu.open&&!portal.locked,!motion)

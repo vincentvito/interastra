@@ -8,13 +8,13 @@
   letter-spacing:.18em;text-transform:uppercase;text-shadow:0 1px 4px #000,0 0 14px #000;transition:opacity .2s
 }
 #switch-view{width:136px;position:relative}
-#flight-tools #watch-impact{color:var(--amber);letter-spacing:.12em}
-#watch-impact::before{content:"";border:5px solid transparent;border-left:8px solid currentColor;border-right:none}
+#flight-tools #watch-impact,#flight-tools #play-moon-games{color:var(--amber);letter-spacing:.12em}
+#watch-impact::before,#play-moon-games::before{content:"";border:5px solid transparent;border-left:8px solid currentColor;border-right:none}
 #switch-view svg{filter:drop-shadow(0 1px 3px #000)}
 #switch-view::after{content:"";position:absolute;right:0;width:1px;height:12px;background:#ffffff59}
 #flight-tools button:hover{opacity:.76}
-.orbit-home:has(#startup:not([hidden],.ready),#orbit-menu[open],#panel[open],#library[open],#chart.expanded) :is(#flight-tools,#enter,#support-prompt){display:none}
-.orbit-home:has(#impact) #support-prompt{display:none}
+.orbit-home:has(#startup:not([hidden],.ready),#orbit-menu[open],#panel[open],#library[open],#chart.expanded) :is(#flight-tools,#enter,#support-prompt,#resume-course){display:none}
+.orbit-home:has(#impact) :is(#support-prompt,#resume-course){display:none}
 @media not all and (any-pointer:fine){#flight-tools #switch-view{display:none}}
 .orbit-home #enter{
   bottom:calc(7% + env(safe-area-inset-bottom));padding:12px 7px;background:none;border:0;box-shadow:none;
@@ -74,6 +74,34 @@
   display:grid;place-items:center;transition:color .18s
 }
 #support-prompt .sp-close:hover{color:#fff}
+#resume-course{
+  position:fixed;z-index:18;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:inline-flex;align-items:center;gap:12px;max-width:min(92vw,460px);
+  padding:8px 10px 8px 15px;border-radius:999px;
+  background:#070d14dc;border:1px solid #ffbf7b4d;backdrop-filter:blur(10px);
+  color:#dce6ef;font:400 12.5px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+  letter-spacing:.02em;box-shadow:0 8px 28px #00000070;animation:sp-in .28s ease both
+}
+#resume-course[hidden]{display:none}
+#resume-course .rc-text{white-space:nowrap;color:#b8cad8}
+#resume-course .rc-cta{
+  flex:none;padding:5px 13px;border-radius:999px;border:1px solid #ffbf7b7a;
+  background:#ffbf7b24;color:var(--amber);font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+  letter-spacing:.09em;text-transform:uppercase;min-height:30px;white-space:nowrap;
+  transition:background .18s,border-color .18s
+}
+#resume-course .rc-cta:hover{background:#ffbf7b3b;border-color:var(--amber)}
+#resume-course .rc-close{
+  flex:none;width:28px;height:28px;border-radius:50%;color:#8fa3b4;font-size:18px;line-height:1;
+  display:grid;place-items:center;transition:color .18s
+}
+#resume-course .rc-close:hover{color:#fff}
+@media(max-width:600px),(pointer:coarse){
+  #resume-course{
+    bottom:auto;top:calc(64px + env(safe-area-inset-top));
+    gap:9px;padding:7px 8px 7px 13px;font-size:12px
+  }
+}
 @keyframes sp-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(max-width:600px){
   #support-prompt{
