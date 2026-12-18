@@ -388,7 +388,7 @@ async function boot(){
 }
 if(orbitAccess(raw=>canEnterRun(location.hostname,raw)))void boot()
 else{
-  failure('Choose Saturn on the cockpit map and engage autopilot. Saturn Run opens once you arrive in orbit.')
+  failure('Choose Saturn on the cockpit map and fly there at light speed or via wormhole. Saturn Run opens once you arrive in orbit.')
   button('reload').textContent='Go to flight'
   button('reload').onclick=()=>location.assign('/')
 }

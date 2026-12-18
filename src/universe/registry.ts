@@ -108,7 +108,7 @@ export function compileSystem(world:World):PlanetarySystem{
     }
     if(component)bound=Math.min(bound,q*.34)
     const heights=altitudeLevels(b,d,bound)
-    const preferred=b.arrival?.default??'standard'
+    const preferred:Level='high'
     // Distinct from entry.level, which is a starting pose for a test profile.
     const captureRadius=bound
     const record:BodyRecord={

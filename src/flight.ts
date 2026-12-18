@@ -1,5 +1,5 @@
 import {Vector3 as V} from 'three'
-import {active,session,bodies,center,ids,motion,epoch,previousFrame,type Level} from './system.ts'
+import {active,arrivalLevel,session,bodies,center,ids,motion,epoch,previousFrame,type Level} from './system.ts'
 import {capVelocity,closest,clear,clearanceTime,firstOrbit,levelFor,light,makeOrbit,orbitalTangent,planFlight,stateInOrbit,stateOnTrip,type Orbit,type Trip} from './navigation.ts'
 import {passFor} from './passes.ts'
 import {isFlightTime as isTime} from './universe/physics.ts'
@@ -127,7 +127,7 @@ export class Flight {
     return i
   }
   get altitude(){const i=this.nearest;return this.position.distanceTo(center(i,this.t))-bodies[i].radius}
-  plan(body:number,limit:number,level:Level='standard',pass?:string){
+  plan(body:number,limit:number,level:Level=arrivalLevel(body),pass?:string){
     const p=planFlight(this,body,limit,level,pass)
     if(!pass&&this.anchor?.body===body&&Math.abs(p.destination.radius-this.anchor.radius)<.01){
       p.valid=false;p.reason='Already at this altitude'

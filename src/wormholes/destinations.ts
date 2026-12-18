@@ -3,12 +3,12 @@ import {getWorld,listWorlds,sameArchive} from '../packages/catalogue.ts'
 import {inspectPackage} from '../packages/workerClient.ts'
 import {compileSystem} from '../universe/registry.ts'
 import {active,isolated,type Frame} from '../system.ts'
-import type {TravelSession} from '../universe/session.ts'
+import type {SystemData,TravelSession} from '../universe/session.ts'
 
 type Source=TravelSession['channel']|'solar'
 export type Address={id:string,digest?:string,source:Source}
 export type Listing=Address&{name:string,summary:string,cover?:string,classification:string}
-export type Destination=Frame&{data?:TravelSession,archive?:Blob,address:Address}
+export type Destination=Frame&{archive?:Blob,address:{id:string,digest?:string,source:SystemData['channel']|'solar'}}
 
 export function builtins():Listing[]{
   const items:Listing[]=catalogue.map(row=>({
@@ -61,7 +61,7 @@ export async function resolveDestination(address:Address,signal:AbortSignal):Pro
 }
 
 export async function checkInstallation(target:Destination,signal:AbortSignal){
-  if(target.address.source!=='installed')return
+  if(target.model===active||target.address.source!=='installed')return
   const bytes=await getWorld(target.model.id)
   if(!await sameArchive(bytes,target.archive!,signal))throw Error('World changed in the library. Reopen the chart.')
   signal.throwIfAborted()

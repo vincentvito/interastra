@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {inFrame,bodies,center} from '../system.ts'
+import {active,inFrame,bodies,center} from '../system.ts'
 import {world,prepareWorld,type Scenery} from '../world.ts'
 import {unbind} from '../context.ts'
 import {orientation} from '../attitude.ts'
@@ -25,7 +25,7 @@ export async function prepareExit(renderer:T.WebGLRenderer,target:Destination,st
     const space=world()
     return {sample,space}
   })
-  const {sample,space}=far,i=sample.nearest
+  const {sample,space}=far,i=sample.trip?.body??sample.nearest
   const image=new T.WebGLRenderTarget(768,768,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   let last=-Infinity
   function expose(t:number){
@@ -61,7 +61,7 @@ export async function prepareExit(renderer:T.WebGLRenderer,target:Destination,st
     image.dispose()
     if(!keepScene){
       discard(space)
-      target.model.dispose()
+      if(target.model!==active)target.model.dispose()
     }
   }
   try{

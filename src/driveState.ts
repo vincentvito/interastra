@@ -1,4 +1,5 @@
 import type {Flight} from './flight.ts'
+import {motion} from './system.ts'
 import {light} from './universe/physics.ts'
 
 type Input={x:number,y:number,z:number}
@@ -23,7 +24,9 @@ export function driveState(f:Flight,input:Input,boost:boolean,setting:number,loa
     const dt=up?leg.up:leg.down
     const u=dt?Math.min(1,Math.max(0,(up?x:leg.total-x)/dt)):0
     const delta=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])
-    const change=Math.hypot(...b)-Math.hypot(...a)
+    const host=!up&&leg===trip.legs.at(-1)?motion(trip.body,f.t):undefined
+    const speedOf=(v:number[])=>host?Math.hypot(v[0]-host.x,v[1]-host.y,v[2]-host.z):Math.hypot(...v)
+    const change=speedOf(b)-speedOf(a)
     const turn=Math.abs(change)<.45*delta
     const mode=!leg.down?'Redirecting':turn?'Turning':change<0?'Braking':'Accelerating'
     if(!dt||delta<1e-9)return {mode:'Cruise',power:0,reverse:false}

@@ -128,7 +128,7 @@ export function wormholeChart(chart:HTMLElement,links:Links,renderer:WebGLRender
       const km=innerWidth<390&&h>=1e6?distance.format(h/1e6)+'M':distance.format(h)
       return new Option(capitalize(l)+' · '+(h<1?distance.format(h*1000)+' m':km+' km'),l)
     }))
-    level.value=entry?.level??b.preferred
+    level.value=b.preferred
     const sites=inFrame(destination,()=>passes[i])
     pass.replaceChildren(new Option('Automatic',''),...sites.map(p=>new Option(p.name,p.id)))
     pass.value=entry?.pass??''

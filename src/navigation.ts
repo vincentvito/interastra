@@ -1,5 +1,5 @@
 import {Vector3 as V, MathUtils} from 'three'
-import {active,bodies,ids,center,motion,planeAxis,sunward,levels,type Level} from './system.ts'
+import {active,arrivalLevel,bodies,ids,center,motion,planeAxis,sunward,levels,type Level} from './system.ts'
 import {passFrame} from './passes.ts'
 import {initialPose,north} from './attitude.ts'
 import {isFlightTime,light} from './universe/physics.ts'
@@ -333,7 +333,7 @@ function farSide(o:Orbit,t:number,first:State,limit:number,scale:number){
 }
 
 type DepartureState=State&{t:number,anchor?:Orbit|null,weatherT?:number}
-export function planFlight(f:DepartureState,body:number,speed:number,level:Level='standard',arrivalPass?:string):Trip{
+export function planFlight(f:DepartureState,body:number,speed:number,level:Level=arrivalLevel(body),arrivalPass?:string):Trip{
   if(!Number.isInteger(body)||!bodies[body]||!Number.isFinite(speed)||!levels.includes(level))throw Error('Invalid destination or speed')
   const work=allowance()
   const proposal=intercept(f,body,speed,level,arrivalPass,work,Infinity)

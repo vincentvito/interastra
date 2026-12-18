@@ -4,15 +4,16 @@ import {readFile} from 'node:fs/promises'
 import {Quaternion,Vector3 as V} from 'three'
 import {active,bindFrame,bodies,center,ids,inFrame,levels,bodyIndex} from '../src/system.ts'
 import {Flight,light} from '../src/flight.ts'
-import {stateInOrbit} from '../src/navigation.ts'
+import {clear,levelFor,stateInOrbit} from '../src/navigation.ts'
 import {orbitalAttitude} from '../src/orbitalAttitude.ts'
+import {visualAngle} from '../src/pointing.ts'
 import {chartSpace} from '../src/chartProjection.ts'
 import {passes} from '../src/passes.ts'
 import {report} from '../src/companion.ts'
 import {readPreview} from '../src/packages/archive.ts'
 import {compileSystem} from '../src/universe/registry.ts'
 import {builtins,savedDestination} from '../src/wormholes/destinations.ts'
-import {arrival,placeGate,crossing} from '../src/wormholes/course.ts'
+import {arrival,placeGate,crossing,wormholeApproachSeconds} from '../src/wormholes/course.ts'
 import {matches} from '../src/wormholes/search.ts'
 import catalogue from '../src/catalogue.json' with {type:'json'}
 
@@ -96,13 +97,18 @@ test('Preflight exceptions restore the source, its avionics and flight. Revision
   const frame=await packageFrame(catalogue[1])
   const f=new Flight(t),original=f.save()
   const iris=inFrame(frame,()=>arrival({id:'iridal.calyx',level:'low'},t,t).save())
+  assert.equal(iris.anchor,null)
+  assert.equal(iris.trip.body,frame.model.index.get('iridal.calyx'))
   assert.equal(f.restore(iris,0),false)
   assert.deepEqual(f.save(),original)
   assert.throws(()=>inFrame(frame,()=>{
-    assert.equal(bodyIndex('iridal.calyx'),iris.anchor.body)
+    assert.equal(bodyIndex('iridal.calyx'),iris.trip.body)
     assert.throws(()=>bodyIndex('sol.earth'))
     assert.equal(new Flight(t).restore(original,0),false)
     assert.equal(new Flight(t).restore({...iris,packageDigest:'0'.repeat(64)},0),false)
+    const landed=new Flight(t)
+    assert.ok(landed.restore(iris,iris.trip.total+10))
+    assert.equal(landed.anchor?.body,iris.trip.body)
     throw Error('cancel')
   }),/cancel/)
   assert.equal(active,solar.model)
@@ -118,14 +124,38 @@ test('Preflight exceptions restore the source, its avionics and flight. Revision
 })
 
 function checkStop(stop){
-  const f=arrival(stop,t,t-500),i=f.anchor.body,b=bodies[i]
+  const lead=2.6
+  const f=arrival(stop,t,t-500,lead),i=f.trip.body,b=bodies[i]
   const proof=f.save()
-  assert.ok(f.position.distanceTo(center(i,t))>b.guard)
-  assert.ok(f.velocity.length()<=light)
+  assert.equal(f.anchor,null)
+  assert.ok(f.trip)
   assert.equal(proof.bodyIds[i],stop.id)
+  assert.equal(f.trip.destination.pass,stop.pass)
+  assert.equal(levelFor(f.trip.destination),stop.level)
+  assert.ok(clear(f.trip),stop.id+' wormhole corridor blocked')
+  f.step(lead)
+  assert.ok(Math.abs(f.remaining-wormholeApproachSeconds(stop.level))<1e-6)
+  if(stop.level==='high')assert.ok(Math.abs(f.remaining-60)<1e-6)
+  assert.equal(f.phase,'Braking')
+  assert.ok(f.velocity.length()<=light)
+  const exitAngle=visualAngle(i,f.position.distanceTo(center(i,f.t)))
+  let prevAngle=exitAngle
+  for(let k=0;k<6;k++){
+    f.step(f.remaining/(6-k))
+    const ang=visualAngle(i,f.position.distanceTo(center(i,f.t)))
+    assert.ok(ang>=prevAngle-1e-6,stop.id+' '+stop.level+' shrank during deceleration')
+    prevAngle=ang
+  }
+  assert.ok(prevAngle>exitAngle,stop.id+' '+stop.level+' did not grow during approach')
+  assert.ok(f.anchor&&f.trip===null)
+  assert.ok(f.position.distanceTo(center(i,f.t))>b.guard)
+  assert.ok(f.velocity.length()<=light)
   assert.equal(f.anchor.pass,stop.pass)
-  assert.ok(f.restore(proof,10),stop.id+' save')
-  assert.ok(f.position.distanceTo(stateInOrbit(proof.anchor,t+10).position)<1e-7)
+  const mid=new Flight(t)
+  assert.ok(mid.restore(proof,10),stop.id+' mid-approach save')
+  assert.ok(mid.trip&&!mid.anchor)
+  assert.ok(mid.restore(proof,proof.trip.total+10),stop.id+' arrived save')
+  assert.ok(mid.position.distanceTo(stateInOrbit(proof.trip.destination,t+proof.trip.total+10).position)<1e-7)
   assert.ok(Number.isFinite(chartSpace(f.position,f.t,false).length()))
   assert.match(report(f),new RegExp(b.name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&'),'i'))
   const attitude=orbitalAttitude(f.anchor,f.t,'Horizon',false,1).rotation
@@ -143,6 +173,22 @@ function checkStop(stop){
   }
   assert.ok(hit?.inside,stop.id+' '+stop.level+' '+(stop.pass??'')+' '+f.phase+' approach failed')
 }
+
+test('Custom systems default to High orbit everywhere and Sol same-system wormhole uses 60 s high deceleration',async()=>{
+  assert.equal(active.bodies[active.home].preferred,'standard')
+  for(const i of ids)if(i!==active.home)assert.equal(bodies[i].preferred,'high')
+  for(const row of catalogue){
+    const frame=await packageFrame(row)
+    for(const b of frame.model.bodies)assert.equal(b.preferred,'high',b.id)
+    frame.model.dispose()
+  }
+  const f=inFrame(solar,()=>arrival({id:'sol.saturn',level:'high'},t,t-500,2.6))
+  f.step(2.6)
+  assert.ok(Math.abs(f.remaining-60)<1e-6)
+  assert.equal(f.phase,'Braking')
+  f.step(f.remaining+.01)
+  assert.equal(f.anchor?.body,bodyIndex('sol.saturn'))
+})
 
 test('Every bundled object, parking level and named pass supports arrival, reload, and a manually flown return',async context=>{
   const failures=[]

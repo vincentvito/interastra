@@ -31,7 +31,7 @@ const bodies:BodyRecord[]=surveys.map(([name,type,radius,equator,pole,margin,[lo
     id:'sol.'+name.toLowerCase(),name,type,slot,radius,equator,pole,mu,mass:mu/G,
     figure:new V(equator,pole,equator).divideScalar(radius),color,
     parent:name===Body.Sun?undefined:name===Body.Moon?home:root,
-    heights:{low,standard,high},preferred:name===Body.Moon?'low':'standard',altitude:standard,
+    heights:{low,standard,high},preferred:name===Body.Earth?'standard':'high',altitude:standard,
     guard:Math.max(radius,equator)+margin,captureRadius:radius*7,hill:Infinity,
     luminosity:name===Body.Sun?solarPower:0,temperature:name===Body.Sun?5772:0,
     speedBound:slot===home?0:90,accelerationBound:slot===home?0:.00015,
@@ -47,7 +47,7 @@ const radius=.24465,mu=4.8904e-9
 bodies.push({
   id:'sol.bennu',name:'Bennu',type:'asteroid',slot:bennu,parent:root,
   radius,equator:.283065,pole:.24972,figure:new V(.283065,.24972,.271215).divideScalar(radius),mu,mass:mu/G,
-  heights:{low:.110,standard:.780,high:1.2},preferred:'standard',altitude:.780,
+  heights:{low:.110,standard:.780,high:1.2},preferred:'high',altitude:.780,
   guard:.316,captureRadius:12,hill:30,luminosity:0,temperature:0,
   speedBound:90,accelerationBound:.00015,color:'#bfbab4',texture:'/maps/bennu/overview.jpg'
 })

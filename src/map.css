@@ -81,15 +81,19 @@ box-shadow:0 0 0 2px #101418,0 0 0 100vmax #01030591,0 16px 50px 10px #0009,inse
 .metrics span{font:clamp(13px,1.12vw,17px) ui-monospace,monospace}
 #speedName{font:inherit;color:inherit}
 #planhint{color:#8fa4b1;font-size:13px;margin:clamp(4px,1cqh,8px) 0 clamp(8px,5cqh - 18px,21px);line-height:1.36}
-#engage{width:100%;color:#211d17;display:flex;justify-content:space-between;align-items:center;gap:20px;border-radius:5px;font-size:16px;font-weight:570;letter-spacing:.005em;background:linear-gradient(#ffd296,#eaaf68);padding:clamp(10px,3cqh - 2px,21px) 19px;box-shadow:inset 0 1px #ffe6bf}
-#engage:hover{filter:brightness(1.09)}
-#engage:disabled{filter:grayscale(.95);opacity:.45;cursor:default}
+.plan-actions{display:grid;gap:clamp(7px,1.4cqh,10px);width:100%}
+:is(#engage,#engageWormhole){width:100%;display:flex;justify-content:space-between;align-items:center;gap:14px;border-radius:5px;font-size:15px;font-weight:570;letter-spacing:.005em;padding:clamp(9px,2.2cqh,16px) 18px}
+#engage{color:#211d17;background:linear-gradient(#ffd296,#eaaf68);box-shadow:inset 0 1px #ffe6bf}
+#engage:hover:not(:disabled){filter:brightness(1.09)}
+#engageWormhole{color:#d8f4ff;background:linear-gradient(180deg,#19384d,#0f2433);border:1px solid #6ec7e36b;box-shadow:inset 0 1px #b8ecff2e}
+#engageWormhole:hover:not(:disabled){background:linear-gradient(180deg,#204660,#132e41);border-color:#8ad8f0aa;color:#f0fbff}
+:is(#engage,#engageWormhole):disabled{filter:grayscale(.95);opacity:.45;cursor:default}
 .glass nav{height:clamp(52px,7.5vh,84px);border-bottom:0;border-top:var(--border);gap:0;justify-content:space-between;overflow-x:auto;scrollbar-width:thin}
 .destination{height:100%;display:flex;align-items:center;gap:8px;padding:0 .6vw;border-bottom:2px solid transparent;padding-top:2px}
 .destination span:first-child{width:7px;height:7px;border-radius:50%;background:var(--planet)}
 .destination.active{border-color:#e7b671}
 @media(max-height:780px),(max-width:1130px){
-.instrument{width:96vw;height:94vh;--rim:14px}.glass header{height:54px;gap:13px}.glass nav{height:46px}.glass button:not(.dismiss,#engage){font-size:13px}.map-note{font-size:11px;gap:6px}
+.instrument{width:96vw;height:94vh;--rim:14px}.glass header{height:54px;gap:13px}.glass nav{height:46px}.glass button:not(.dismiss,#engage,#engageWormhole){font-size:13px}.map-note{font-size:11px;gap:6px}
 }
 @media(max-width:915px){
 #boardtime,.map-note{display:none}.dismiss{margin-left:auto}.instrument-name{font-size:0;gap:0}.destination{padding:0 10px}.glass header{padding:0 12px}
@@ -160,7 +164,7 @@ box-shadow:0 0 0 2px #101418,0 0 0 100vmax #01030591,0 16px 50px 10px #0009,inse
 @container (max-height:620px){
   .custom .rule{margin:clamp(5px,3cqh - 8px,11px) 0}
   .custom #planhint{margin-bottom:8px}
-  .custom #engage{padding-block:12px}
+  .custom :is(#engage,#engageWormhole){padding-block:10px}
 }
 @container (max-height:560px){
   .custom .plan{padding-block:10px}

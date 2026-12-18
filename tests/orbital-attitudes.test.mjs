@@ -10,15 +10,16 @@ import {arrivalLevel,basis,bodies,center,epoch,ids,levels,motion} from '../src/s
 import {passes} from '../src/passes.ts'
 
 const t=Date.UTC(2026,11,13,5,20)/1000-epoch
-test('New lunar plans use 180 km, explicit and saved orbit heights take priority',()=>{
+test('Default arrival levels use High everywhere except Earth, explicit and saved orbit heights take priority',()=>{
   const f=new Flight(t)
-  assert.equal(arrivalLevel(1),'low')
-  for(const i of ids)if(i!==1)assert.equal(arrivalLevel(i),'standard')
+  assert.equal(arrivalLevel(0),'standard')
+  for(const i of ids)if(i!==0)assert.equal(arrivalLevel(i),'high')
   const voice=companion(f)
-  assert.equal(voice.reply('Plot a course to the Moon').level,'low')
-  assert.equal(voice.reply('Plot a high orbit around the Moon').level,'high')
+  assert.equal(voice.reply('Plot a course to the Moon').level,'high')
+  assert.equal(voice.reply('Plot a course to Earth').level,'standard')
+  assert.equal(voice.reply('Plot a low orbit around the Moon').level,'low')
   assert.equal(voice.reply('Take me to the Moon in a standard orbit').level,'standard')
-  assert.equal(eta(f,1,100).detail,duration(f.plan(1,light,'low').total))
+  assert.equal(eta(f,1,100).detail,duration(f.plan(1,light,'high').total))
   const original=f.plan(1,light,'standard')
   assert.ok(f.engage(original))
   const restored=new Flight(t)

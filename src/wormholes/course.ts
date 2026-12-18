@@ -1,7 +1,7 @@
 import {Quaternion,Vector3 as V} from 'three'
 import {Flight,validOrbit} from '../flight.ts'
 import {active,bodies,bodyIndex,center,ids,motion,sunward,planeAxis,levels,type Level} from '../system.ts'
-import {closest,light,makeOrbit,perpendicular,stateInOrbit} from '../navigation.ts'
+import {clear,closest,light,makeOrbit,perpendicular,stateInOrbit,type Trip} from '../navigation.ts'
 import {opening} from '../universe/opening.ts'
 import {initialPose} from '../attitude.ts'
 import {passFrame} from '../passes.ts'
@@ -10,15 +10,21 @@ export type Stop={id:string,level:Level,pass?:string}
 // 35 m hull. The aperture must clear the entire ship, even at an angle.
 const hull=.021
 export const tunnelSeconds=5.2
-export function arrival(stop:Stop,t:number,weatherT:number){
+export const wormholeApproachSeconds=(level:Level)=>level==='high'?60:level==='standard'?66:72
+export function arrival(stop:Stop,t:number,weatherT:number,lead=tunnelSeconds*.5){
   const i=bodyIndex(stop.id),b=bodies[i]
   if(!levels.includes(stop.level))throw Error('Unknown arrival orbit.')
+  const down=wormholeApproachSeconds(stop.level)
+  const up=Math.max(.2,lead)
+  const total=up+down
+  const endT=t+total
   const r=b.radius+b.heights[stop.level]
+  const rHigh=b.radius+b.heights.high
   function pose(){
-    if(stop.pass)return passFrame(i,stop.pass,t,r,weatherT)
-    if(!active.solar)return opening(t,i,r)
-    if(i===active.home)return initialPose(t)
-    const pole=planeAxis(i,t),sun=sunward(i,t)
+    if(stop.pass)return passFrame(i,stop.pass,endT,r,weatherT)
+    if(!active.solar)return opening(endT,i,r)
+    if(i===active.home)return initialPose(endT)
+    const pole=planeAxis(i,endT),sun=sunward(i,endT)
     const side=pole.clone().cross(sun)
     if(side.lengthSq()<1e-6)side.copy(perpendicular(pole))
     const radial=side.normalize().addScaledVector(sun,.65)
@@ -26,21 +32,60 @@ export function arrival(stop:Stop,t:number,weatherT:number){
     return {radial,tangent:pole.cross(radial)}
   }
   const {radial,tangent}=pose()
-  const orbit=makeOrbit(i,t,radial,tangent,r)
-  if(stop.pass)orbit.pass=stop.pass
-  if(!validOrbit(orbit)||r<=b.guard+hull)throw Error('This orbit has too little clearance. Choose another altitude.')
+  const destination=makeOrbit(i,endT,radial,tangent,r)
+  if(stop.pass)destination.pass=stop.pass
+  if(!validOrbit(destination)||r<=b.guard+hull)throw Error('This orbit has too little clearance. Choose another altitude.')
   // The exit matches local circular motion, including the host's actual
-  // velocity. Check the insertion and first seconds of the departure view.
+  // velocity. Check the insertion and first seconds of the orbit view.
   for(let k=0;k<=12;k++){
-    const at=t+k*.5
-    const {position,velocity}=stateInOrbit(orbit,at)
+    const at=endT+k*.5
+    const {position,velocity}=stateInOrbit(destination,at)
     if(!(velocity.length()<=light)||!Number.isFinite(position.length())||
        ids.some(j=>position.distanceTo(center(j,at))<=bodies[j].guard+hull))
       throw Error('Exit obstructed or too fast. Choose another orbit.')
   }
-  const flight=new Flight(t,orbit)
-  flight.weatherT=weatherT
-  return flight
+  const target=stateInOrbit(destination,endT)
+  const radUnit=new V().fromArray(destination.radial)
+  const tanUnit=new V().fromArray(destination.tangent)
+  const normal=radUnit.clone().cross(tanUnit).normalize()
+  const alpha=.96
+  const S=((1+alpha)*up+down)/2
+  const maxCruise=light*.94
+  const basePos=center(i,t).addScaledVector(radUnit,r)
+  const baseVc=target.position.clone().sub(basePos).addScaledVector(target.velocity,-.5*down).divideScalar(S)
+  for(const [phi,outOfPlane] of [[.55,0],[.78,0],[1.05,0],[.65,.45],[.65,-.45],[1.2,.5],[1.2,-.5],[1.57,0]]){
+    const dir=tanUnit.clone().multiplyScalar(Math.cos(phi))
+      .addScaledVector(radUnit,-Math.sin(phi))
+      .addScaledVector(normal,outOfPlane).normalize()
+    const B=baseVc.dot(dir),C=baseVc.lengthSq()-maxCruise*maxCruise
+    if(C>=0)continue
+    const maxSpan=S*(-B+Math.sqrt(B*B-C))
+    const desiredSpan=Math.min(11*rHigh,maxSpan)
+    for(const scale of [1,.5,.25,.1,.04]){
+      const span=desiredSpan*scale
+      const a=basePos.clone().addScaledVector(dir,-span)
+      const vc=target.position.clone().sub(a).addScaledVector(target.velocity,-.5*down).divideScalar(S)
+      const v0=vc.clone().multiplyScalar(alpha)
+      if(vc.length()>light*.999||v0.length()>light*.999||target.velocity.length()>light*.999)continue
+      if(ids.some(j=>a.distanceTo(center(j,t))<=bodies[j].guard+hull))continue
+      const leg={
+        start:t,total,up,down,flat:0,peak:vc.length(),
+        from:a.toArray(),to:target.position.toArray(),
+        v0:v0.toArray(),v1:target.velocity.toArray(),cruise:vc.toArray()
+      }
+      const trip:Trip={
+        legs:[leg],destination,distance:a.distanceTo(target.position),body:i,start:t,
+        up,down,flat:0,peak:active.solar?vc.length():Math.max(vc.length(),target.velocity.length()),
+        total,limit:light,valid:true,reason:''
+      }
+      if(!clear(trip))continue
+      const flight=new Flight(t,destination)
+      flight.weatherT=weatherT
+      if(flight.restore({...flight.save(),anchor:null,trip,position:a.toArray(),velocity:v0.toArray()},0))
+        return flight
+    }
+  }
+  throw Error('Exit obstructed or too fast. Choose another orbit.')
 }
 
 // A gate follows the undisturbed orbit, never the pilot's live position.

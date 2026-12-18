@@ -12,7 +12,8 @@ import {approachAttitude,framingPass,orbitalAttitude,orbitLabel,orbitModes,type 
 import {blockedBy,chase,earthLimb,exteriorDistance,sight} from './pointing.ts'
 import {active,bindFrame,bodyIndex,center,epoch,inFrame,isolated,session,spokenName,type Level} from './system.ts'
 import {wormholes} from './wormholes/control.ts'
-import {arrival} from './wormholes/course.ts'
+import {arrival,placeGate,type Stop} from './wormholes/course.ts'
+import type {Destination} from './wormholes/destinations.ts'
 import {discard,type Exit} from './wormholes/stage.ts'
 import {checkpoint,resumeFrame} from './wormholes/resume.ts'
 import {journeyKey} from './universe/session.ts'
@@ -20,12 +21,12 @@ import {boarding} from './boarding.ts'
 import {driveState} from './driveState.ts'
 import {exteriorReadout} from './exteriorReadout.ts'
 import {seatResponse} from './seat.ts'
-import {earthriseApproach,firstOrbit,levelFor,lunarStage,type Orbit} from './navigation.ts'
+import {earthriseApproach,firstOrbit,levelFor,lunarStage,perpendicular,type Orbit} from './navigation.ts'
 import {departureCourse,lastLook} from './departure.ts'
 import {driftFrame} from './passage.ts'
 import {narrate} from './narration.ts'
 import {graphics} from './graphics.ts'
-import {angles,initialPose} from './attitude.ts'
+import {angles,initialPose,orientation} from './attitude.ts'
 import {navigation} from './map.ts'
 import {duration,speed} from './format.ts'
 import {audio,secondsSpoken,type Cue} from './sound.ts'
@@ -143,6 +144,7 @@ function firstSuggestion(){
 let trackingShot=true,following=false,customZoom=false,watching:number|undefined
 let impact:Impact|undefined
 let impactRequest=false,impactTrip:Flight['trip']=null
+let pendingWormholeImpact=false,wormholeExitAt=-Infinity
 let inviteUntil=-Infinity
 let loadingImpact:symbol|undefined
 // Keep the pilot's normal bearing advancing in the orbit while the bow
@@ -212,10 +214,17 @@ function clearInterrupted(){
   interruptedCourse=undefined
   controls.hideResume()
 }
+function wormholeRush(){
+  if(!f.trip||f.t<wormholeExitAt-2.8||f.t>wormholeExitAt+5.6)return 0
+  const x=f.t-wormholeExitAt
+  return x<0?T.MathUtils.smoothstep(x,-2.2,0)*.82:.82*(1-T.MathUtils.smootherstep(x,0,5.2))
+}
 function startAutopilot(origin?:Orbit){
   clearInterrupted()
   portal.end()
   timer.clear()
+  wormholeExitAt=-Infinity
+  pendingWormholeImpact=false
   metrics.course(active.solar?bodies[f.trip!.body].name:undefined)
   if(active.solar&&f.trip!.destination.pass===earthrise.pass)metrics.earthrise('engaged')
   arrivalTurn=true;watching=undefined;tracking=true;following=true;announced=false;wasFlying=true;free=false;sound.stopVoice();sound.cue('course')
@@ -237,6 +246,46 @@ function startAutopilot(origin?:Orbit){
   if(active.solar)void timer.depart(origin)
   save()
 }
+async function startWormhole(stop:Stop,signal:AbortSignal){
+  const target:Destination={
+    model:active,data:session,
+    address:{id:active.id,digest:session?.digest,source:active.solar?'solar':session!.channel}
+  }
+  await portal.jump(target,stop,signal,()=>{
+    pendingWormholeImpact=impactRequest&&stop.id===bodies[active.home].id
+    impactRequest=false
+    impactTrip=null
+    clearInterrupted()
+    timer.clear()
+    departure=settings.departure=undefined
+    wormholeExitAt=-Infinity
+    if(f.trip){
+      metrics.cancel('replan')
+      f.takeOver()
+    }
+    if(!f.anchor){
+      f.stopping=false
+      f.emergency=0
+      const near=f.nearest,b=bodies[near],dist=f.position.distanceTo(center(near,f.t))
+      if(dist<=b.captureRadius&&dist>b.guard+.02){
+        f.velocity.copy(f.circular(near))
+        f.stabilize()
+      }else f.velocity.set(0,0,0)
+    }
+    try{placeGate(f,g.attitude)}
+    catch{
+      const radial=f.position.clone().sub(center(f.nearest,f.t)).normalize()
+      if(!radial.lengthSq())radial.set(0,1,0)
+      g.attitude.copy(orientation(perpendicular(radial),radial))
+    }
+  })
+  if(v.inside){
+    returning=undefined
+    customZoom=false
+    Object.assign(v,{az:.48,bank:.045,elevation:.05,shoulder:1.6,distance:exteriorDistance,yaw:0,pitch:0})
+    toggle(false,false)
+  }
+}
 function buildChart(reuse?:T.WebGLRenderer){
   return navigation(f,g.space.tex,(engaged,origin)=>{
     if(engaged)impactTrip=impactRequest&&f.trip?.body===active.home?f.trip:null
@@ -256,7 +305,7 @@ function buildChart(reuse?:T.WebGLRenderer){
     const note=blocked===undefined?'Holding '+bodies[f.anchor.body].name+' orbit':'Behind '+bodies[blocked].name
     message('Facing '+bodies[i].name+'  ·  '+note)
     save()
-  },{exterior:()=>toggle(false),toggleSound:()=>action('mute'),audio:sound.state},isolated?undefined:portal.links,reuse)
+  },{exterior:()=>toggle(false),toggleSound:()=>action('mute'),audio:sound.state},isolated?undefined:portal.links,reuse,startWormhole)
 }
 let nav:ReturnType<typeof buildChart>|undefined
 const boundScreens=new WeakSet<HTMLCanvasElement>()
@@ -273,10 +322,11 @@ function systemLabel(){
   sessionTag.hidden=active.solar||settings.hidden
   sessionTag.textContent=active.solar?'':active.name+'  ·  '+active.classification
 }
-function changeSystem(exit:Exit){
+function changeSystem(exit:Exit,lead?:number){
+  const crossSystem=exit.target.model!==active
   const previous={model:active,data:session},oldSpace=g.space
-  const arrived=inFrame(exit.target,()=>arrival(exit.stop,f.t,f.weatherT).save())
-  if(previous.model.solar&&canSave){
+  const arrived=inFrame(exit.target,()=>arrival(exit.stop,f.t,f.weatherT,lead).save())
+  if(crossSystem&&previous.model.solar&&canSave){
     save()
     if(canSave)try{
       const raw=localStorage.getItem(storageKey)
@@ -287,7 +337,7 @@ function changeSystem(exit:Exit){
   // resources. This is a single synchronous handoff, never a URL change.
   const before=f.save()
   try{
-    bindFrame(exit.target)
+    if(crossSystem)bindFrame(exit.target)
     if(!f.restore(arrived,0))throw Error('Could not confirm exit orbit.')
     g.replaceSpace(exit.space)
     if(nav){
@@ -295,7 +345,7 @@ function changeSystem(exit:Exit){
       bindContextLoss(get<HTMLCanvasElement>('orrery'),false)
     }
   }catch(e){
-    bindFrame(previous)
+    if(crossSystem)bindFrame(previous)
     f.restore(before,0)
     g.replaceSpace(oldSpace)
     if(nav){
@@ -307,15 +357,21 @@ function changeSystem(exit:Exit){
   timer.clear()
   resetKeys()
   departure=settings.departure=returning=watching=alignGate=undefined
-  wasFlying=announced=free=customZoom=false
+  wasFlying=!!f.trip
+  announced=free=customZoom=false
   arrivalTurn=tracking=following=true
+  wormholeExitAt=f.t+(lead??2.6)
+  if(pendingWormholeImpact&&f.trip?.body===active.home)impactTrip=f.trip
+  pendingWormholeImpact=false
   v.yaw=v.pitch=0
   centerView(true,false,1620)
   g.attitude.copy(guidance())
-  dialog.changeSystem()
-  systemLabel()
+  if(crossSystem){
+    dialog.changeSystem()
+    systemLabel()
+  }
   discard(oldSpace)
-  previous.model.dispose()
+  if(crossSystem)previous.model.dispose()
   metrics.wormhole('crossed')
   save()
 }
@@ -485,6 +541,8 @@ function resetFlight(){
   const fresh=newFlight()
   f.restore(fresh.save(),0);stamp=(epoch+f.t)*1000
   arrivalTurn=false
+  wormholeExitAt=-Infinity
+  pendingWormholeImpact=false
   departure=undefined;settings.departure=undefined
   watching=undefined;customZoom=following=tracking=wasFlying=announced=free=false
   returning=undefined;v.exteriorFrame=undefined;v.yaw=v.pitch=v.shoulder=0;Object.assign(v,boarding(0));v.inside=true
@@ -796,8 +854,11 @@ function syncView(){
   controls.update(started,v.inside)
 }
 function manual(translate=false){
+  if(portal.auto&&!portal.locked)portal.cancelAuto()
   endImpact()
   impactTrip=null
+  pendingWormholeImpact=false
+  wormholeExitAt=-Infinity
   dismissIntro()
   timer.clear()
   if(f.trip){
@@ -1204,6 +1265,7 @@ function tick(now:number,restoring=false){
     turn.pitch-=pad.sy*elapsed*.78*inv
   }
   steer(turn)
+  if(portal.auto&&!portal.locked)alignGate=portal.face()
   if(alignGate){
     g.attitude.rotateTowards(alignGate,reduced.matches?Math.PI:elapsed*1.8)
     if(g.attitude.angleTo(alignGate)<.001)alignGate=undefined
@@ -1213,7 +1275,10 @@ function tick(now:number,restoring=false){
   driveInput.copy(thrust)
   if(thrust.lengthSq())thrusting=true
   else releaseDrive()
-  if(thrust.lengthSq()&&(f.anchor||f.stopping))manual(true)
+  if(thrust.lengthSq()&&(f.anchor||f.stopping)){
+    if(portal.auto&&!portal.locked)f.takeOver()
+    else manual(true)
+  }
   const lever=clamp(-thrust.z,-1,1)
   settings.lever+=(lever-settings.lever)*(1-Math.exp(-elapsed*9))
   const deflection=Math.max(.0001,elapsed*.78)
@@ -1277,7 +1342,7 @@ function tick(now:number,restoring=false){
     v.elevation=T.MathUtils.lerp(v.elevation,target.elevation,a)
     v.bank=T.MathUtils.lerp(v.bank,target.bank,a)
   }
-  if(f.trip&&!announced&&f.approaching){
+  if(f.trip&&!portal.locked&&!announced&&f.approaching){
     announced=true
     save()
     if(!restoring&&dt<3&&!document.hidden&&stage){
@@ -1334,7 +1399,8 @@ function frame(now:number){
   const motion=motionLevel()
   seat.sample(f,g.attitude,motion)
   const d=settings.departure
-  g.space.setEffect(motion,(d?.rush??0)*motion,(d?.crest??0)*motion)
+  const rush=Math.max(d?.rush??0,wormholeRush())
+  g.space.setEffect(motion,rush*motion,(d?.crest??0)*motion)
   const drive=Math.max(Math.abs(settings.lever)*.76,seat.load,(d?.ignition??0)*.83,d?.burn??0)
   settings.power=drive
   sound.update(f,drive,settings.mute,d)

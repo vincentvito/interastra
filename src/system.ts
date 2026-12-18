@@ -40,6 +40,7 @@ export function bindFrame({model,data}:Frame){
 // Scope a *synchronous* preflight or a distant lens exposure to its own
 // model. The pilot's frame is restored even if a shader or an exit fails.
 export function inFrame<T>(next:Frame,read:()=>T):T{
+  if(next.model===active&&next.data===session)return read()
   const here={model:active,data:session}
   try{bindFrame(next);return read()}
   finally{bindFrame(here)}

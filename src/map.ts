@@ -22,6 +22,7 @@ import {cameraPath,silentPath,soundPath} from './mobileDeck.ts'
 import type {AudioState} from './sound.ts'
 import {mobileChart,orbitIcon,passIcon,speedIcon,drawGlobe,bindPinch} from './mobileChart.ts'
 import {wormholeChart,type Links} from './wormholes/chart.ts'
+import type {Stop} from './wormholes/course.ts'
 import {PRIMARY_MAP_GL,FALLBACK_MAP_GL,createWebGL2} from './webgl.ts'
 
 const category={
@@ -125,7 +126,10 @@ const html=`
         </label>
         <div id="planhint"></div>
         <button type="button" class="handset" id="doneTiming">Done</button>
-        <button id="engage"><span id="commitLabel">Engage autopilot</span> <svg width="20" height="14" viewBox="0 0 20 14" stroke="currentColor" fill="none" aria-hidden="true"><path d="M0 7h19m-6-6 6 6-6 6"/></svg></button>
+        <div class="plan-actions">
+          <button id="engage"><span id="commitLabel">Fly at light speed</span> <svg width="20" height="14" viewBox="0 0 20 14" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><path d="M0 7h19m-6-6 6 6-6 6"/></svg></button>
+          <button id="engageWormhole"><span id="wormholeLabel">Jump via wormhole</span> <svg width="20" height="16" viewBox="0 0 24 20" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><ellipse cx="15" cy="10" rx="5.5" ry="8.5"/><path d="M1 10h14m-4-4 4 4-4 4"/></svg></button>
+        </div>
       </div>
     </div>
     <nav id="index" aria-label="Destinations"></nav>
@@ -135,7 +139,8 @@ const html=`
 // The chart is an avionics display. Nothing in the flight model ever uses its
 // exaggerated body sizes or compressed drawing coordinates.
 export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolean,origin?:Orbit)=>void,sound:(kind?:'select'|'adjust')=>void,face:(i:number)=>void,
-  controls:{exterior:()=>void,toggleSound:()=>void,audio:()=>AudioState},links?:Links,reuse?:T.WebGLRenderer){
+  controls:{exterior:()=>void,toggleSound:()=>void,audio:()=>AudioState},links?:Links,reuse?:T.WebGLRenderer,
+  onWormhole?:(stop:Stop,signal:AbortSignal)=>Promise<void>){
   const order=system.order,depth=ids.map(()=>0)
   for(const i of order){
     const host=bodies[i].parent
@@ -285,6 +290,12 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
   let course:ReturnType<typeof chartCourse>|undefined
   let committed:typeof course
   let observed:Trip|null=null
+  let jumpAbort:AbortController|undefined,jumping=false
+  function abortJump(){
+    jumpAbort?.abort()
+    jumpAbort=undefined
+    jumping=false
+  }
   const activeButton=get<HTMLButtonElement>('#activeFlight')
   activeButton.onclick=()=>{
     const plan=f.trip
@@ -363,13 +374,17 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     const p=preview
     profile.select(p,active?f.t:undefined)
     activeButton.classList.toggle('active',!!active)
-    write('#commitLabel',active?'Back to cockpit':f.trip?'Change course':'Engage autopilot')
     write('#speedName',active?'Current speed':'Peak speed')
     write('#target',body.name)
     get('#ringHint').hidden=!system.solar||body.id!=='sol.saturn'
     write('#distance',reading(f.position.distanceTo(center(selected,f.t)))+' away')
     const pct=limit/light*100
     write('#percent',Number(pct.toFixed(pct<5?2:1))+'% c')
+    const speedText=get('#percent').textContent!
+    write('#commitLabel',active?'Back to cockpit':pct>=99.95?'Fly at light speed':'Fly at '+speedText)
+    write('#wormholeLabel','Jump via wormhole')
+    const sameOrbit=!chosen()&&f.anchor?.body===selected&&Math.abs(body.radius+body.heights[band()]-f.anchor.radius)<.01
+    const canWormhole=!!onWormhole&&!sameOrbit&&f.phase!=='Safety brake'
     write('#peak',active?speed(f.velocity.length()):p.valid?speed(p.peak):'—')
     write('#duration',active?duration(f.remaining):p.valid?duration(p.total):'—')
     write('#mobileTime',get('#duration').textContent!)
@@ -395,7 +410,10 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     const invalid=change&&p.reason.startsWith('Already')?passes[selected].length?'Select another orbit or pass':'Select another orbit':p.reason
     write('#planhint',p.valid?hint+(atlas&&site?.region?' · '+coordinates(site.region):''):invalid)
     write('.kicker',active?'Autopilot  ·  '+f.phase:f.trip?'Replace active route':system.solar&&site?.id==='earthrise'?'Earthrise':'Flight plan')
-    get<HTMLButtonElement>('#engage').disabled=!p.valid
+    get<HTMLButtonElement>('#engage').disabled=jumping||!p.valid
+    const wb=get<HTMLButtonElement>('#engageWormhole')
+    wb.hidden=!onWormhole
+    wb.disabled=jumping||!canWormhole
     if(!course||course.route!==p||course.local!==scope())course=chartCourse(p,scope())
     if(atlas&&!local&&observed&&!active){
       if(committed?.route!==observed)committed=chartCourse(observed,atlas.system)
@@ -512,6 +530,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
       rail.scrollLeft=button.offsetLeft+button.offsetWidth-rail.clientWidth
   }
   function select(i:number){
+    abortJump()
     metrics.target(system.solar?bodies[i].name:undefined)
     sound('select')
     if(local&&!member(i))frame(false)
@@ -537,6 +556,7 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     return order.find(j=>bodies[j].parent===i)??bodies[i].parent??order.find(j=>j!==i)??i
   }
   function open(target?:number,pct?:number,altitude?:Level,turn=false,pass?:string){
+    abortJump()
     clearTimeout(dismissTimer)
     linksPage?.hide()
     get('#wormholes').toggleAttribute('data-open',!!links?.current())
@@ -561,15 +581,16 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     else stage.focus({preventScroll:true})
   }
   let dismissTimer=0
-  function close(engaged=false,origin?:Orbit){
+  function close(engaged=false,origin?:Orbit,departing=engaged){
+    if(!departing)abortJump()
     linksPage?.hide()
     down=null
     pinch.reset()
-    el.classList.toggle('departing',engaged&&!reduced.matches)
+    el.classList.toggle('departing',departing&&!reduced.matches)
     el.classList.remove('expanded')
     if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
     clearTimeout(dismissTimer)
-    dismissTimer=window.setTimeout(()=>{if(!isOpen())el.hidden=true},engaged?520:255)
+    dismissTimer=window.setTimeout(()=>{if(!isOpen())el.hidden=true},departing?520:255)
     onClose(engaged,origin)
   }
   const isOpen=()=>el.classList.contains('expanded')
@@ -591,6 +612,29 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
     goalDistance=current?fit(.57,.78):local?fit(.6,.82):fit(.5,.85)
   }
   get('#engage').onclick=engage
+  get('#engageWormhole').onclick=async()=>{
+    if(jumping||!onWormhole)return
+    abortJump()
+    const controller=jumpAbort=new AbortController()
+    jumping=true
+    get<HTMLButtonElement>('#engage').disabled=true
+    get<HTMLButtonElement>('#engageWormhole').disabled=true
+    sound()
+    write('#planhint','Opening wormhole to '+bodies[selected].name+'…')
+    try{
+      await onWormhole({id:bodies[selected].id,level:band(),pass:chosen()},controller.signal)
+      if(controller.signal.aborted)return
+      jumping=false;jumpAbort=undefined
+      close(false,undefined,true)
+    }catch(e){
+      if(controller.signal.aborted)return
+      jumping=false;jumpAbort=undefined
+      el.classList.add('invalid')
+      write('#planhint',e instanceof Error?e.message:'Wormhole unavailable')
+      get<HTMLButtonElement>('#engage').disabled=!preview?.valid
+      get<HTMLButtonElement>('#engageWormhole').disabled=false
+    }
+  }
   get('#wormholes').addEventListener('click',()=>timing(false))
   get('#system').onclick=()=>{linksPage?.hide();sound();frame(false)}
   get('#pair').onclick=()=>{linksPage?.hide();sound();frame(true)}
