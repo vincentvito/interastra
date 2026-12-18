@@ -3,8 +3,8 @@ import type {Level} from './universe/physics.ts'
 // A suggested plan is only a set of chart inputs. The pilot remains free
 // to edit it, close the chart or keep an existing course.
 type Stop={
-  key:string,body:string,title:string,description:string,icon:string
-  level?:Level,pass?:string,here?:string
+  key:string,body?:string,title:string,description:string,icon:string
+  level?:Level,pass?:string,here?:string,action?:string
 }
 export const earthrise={
   key:'earthrise',body:'sol.moon',title:'Earthrise',level:'low',pass:'earthrise',
@@ -29,6 +29,12 @@ export const experiences=[
     <path d="M3 46Q23 25 53 38"/><path d="M6 8l15 17m-5-20 12 15M4 15l12 13" opacity=".55"/>
     <path class="accent" d="M14 12l15 10 2 5-4 3-5-2ZM35 35l2-12m1 12 9-7m-16 6-13-4"/>
     <circle cx="34" cy="35" r="2.5" fill="#fff3cf" stroke="none"/>`},
+  {key:'wormhole',title:'Wormhole',action:'Choose system',
+    description:'Jump to another star system or black hole',
+    icon:`<ellipse class="accent" cx="28" cy="28" rx="11" ry="18"/>
+      <ellipse cx="28" cy="28" rx="6" ry="11" opacity=".6"/>
+      <path d="M4 28h13m22 0h13M10 14q9 5 11 14-2 9-11 14M46 14q-9 5-11 14 2 9 11 14" opacity=".55"/>
+      <circle cx="28" cy="28" r="2.2" fill="currentColor" stroke="none"/>`},
   {key:'lunar',body:'sol.moon',title:'Moon games',description:'Moon Rally and Moonshot',here:'Choose game',
     icon:`<circle cx="28" cy="28" r="19"/><path d="M29 9c-13 8-13 30 0 38" opacity=".55"/>
       <circle cx="33" cy="21" r="4.3"/><circle cx="27" cy="34" r="2.6"/><path d="M44 38a5 5 0 0 1 3-9"/>

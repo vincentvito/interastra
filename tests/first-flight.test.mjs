@@ -40,6 +40,10 @@ test('The Earthrise preview uses the supported lunar orbit and leaves control wi
     assert(!keys.has(entry.key))
     keys.add(entry.key)
     assert(validate(['experience',entry.key]))
+    if(!entry.body){
+      assert.equal(entry.key,'wormhole')
+      continue
+    }
     if(!active.index.has(entry.body)){
       assert.equal(entry.key,'bennu')
       continue

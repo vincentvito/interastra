@@ -35,6 +35,8 @@ import {supportPromptSeen} from './donations.ts'
 import {canWatch} from './impact/event.ts'
 import type {Impact} from './impact/show.ts'
 import {orbitMenu} from './orbitMenu.ts'
+import {mobileControls} from './mobileControls.ts'
+import './mobileControls.css'
 import {gameOrbit,type GameOrbit} from './orbitAccess.ts'
 import type {Instruction} from './companion.ts'
 import type {Action,PanelState} from './deck.ts'
@@ -494,7 +496,7 @@ function releaseDrive(){
   if(f.assist&&!f.trip&&!f.anchor&&!f.stopping&&!portal.locked)f.brake()
 }
 function resetKeys(){
-  tooltip();keys.clear();endDrag();portal.release();releaseDrive()
+  tooltip();keys.clear();endDrag();portal.release();touchControls?.reset();releaseDrive()
   settings.steerX=settings.steerY=0
 }
 function save(){
@@ -655,6 +657,16 @@ function chart(target?:number,pct?:number,altitude?:Level,turn=false,pass?:strin
   metrics.map()
   if(target!==undefined)metrics.target(active.solar?bodies[target].name:undefined)
 }
+function openWormholes(){
+  endImpact()
+  dismissIntro()
+  if(!v.inside||!started)toggle(true,false)
+  dialog.dismiss();click('open')
+  resetKeys()
+  if('loadRest' in g.space)g.space.loadRest()
+  ensureNav().openWormholes()
+  metrics.map()
+}
 function endImpact(){
   if(!loadingImpact&&!beforeImpact)return
   loadingImpact=undefined
@@ -720,13 +732,13 @@ const controls=orbitMenu({
   release:()=>{endImpact();resetKeys()},
   switchView:()=>toggle(),
   exterior:()=>{if(v.inside)toggle(false)},
-  worlds:()=>chart(),
   experiences:!isolated?{
     orbit:currentOrbit,
     impactReady:()=>canWatch(f),
-    available:id=>active.solar&&active.index.has(id),
+    available:item=>item.key==='wormhole'?true:active.solar&&!!item.body&&active.index.has(item.body),
     choose(item){
-      if(!active.solar||!active.index.has(item.body))return
+      if(item.key==='wormhole')return openWormholes()
+      if(!active.solar||!item.body||!active.index.has(item.body))return
       if(item.key==='impact'){
         if(canWatch(f))return void beginImpact()
         impactRequest=true
@@ -751,6 +763,7 @@ function impactLink(){
   history.replaceState(history.state,'',location.pathname+location.search)
 }
 const readout=exteriorReadout(controls.tools)
+const touchControls=mobileControls(sign=>adjust(sign))
 function syncView(){
   enter.hidden=started
   controls.update(started,v.inside)
@@ -1149,14 +1162,21 @@ function tick(now:number,restoring=false){
   since=now
   settleView(now)
   const stick=!f.trip&&drag?.mode==='stick'&&drag.moved?drag:undefined
+  const pad=!f.trip&&!impact&&started?touchControls.state():{sx:0,sy:0,thrust:0}
   const turn=keys.steer(elapsed,!free&&settings.invertPitch)
   if(stick){turn.yaw-=stick.sx*elapsed*.69;turn.pitch-=stick.sy*elapsed*.69}
+  if(pad.sx||pad.sy){
+    const inv=settings.invertPitch?-1:1
+    turn.yaw-=pad.sx*elapsed*.78
+    turn.pitch-=pad.sy*elapsed*.78*inv
+  }
   steer(turn)
   if(alignGate){
     g.attitude.rotateTowards(alignGate,reduced.matches?Math.PI:elapsed*1.8)
     if(g.attitude.angleTo(alignGate)<.001)alignGate=undefined
   }
   const thrust=f.trip?new V():keys.translation(portal.holding)
+  if(!f.trip&&pad.thrust)thrust.z=clamp(thrust.z-pad.thrust,-1,1)
   driveInput.copy(thrust)
   if(thrust.lengthSq())thrusting=true
   else releaseDrive()
@@ -1168,15 +1188,16 @@ function tick(now:number,restoring=false){
   settings.steerX=T.MathUtils.damp(settings.steerX,clamp(-yaw/deflection,-1,1),yaw?24:7,elapsed)
   settings.steerY=T.MathUtils.damp(settings.steerY,clamp(-pitch/deflection,-1,1),pitch?24:7,elapsed)
   const power=settings.setting*(keys.boost?5:1)
+  const magnitude=Math.min(power,light)*Math.min(1,thrust.length())
   // During an assisted survey keep strafing tangential and fore/aft
   // thrust radial. Steering or taking over explicitly releases the lock.
   if(tracking&&f.assist&&thrust.lengthSq()&&nearBennu()){
     const away=f.position.clone().sub(center(f.nearest,f.t)).normalize()
     const up=new V(0,1,0).applyQuaternion(g.attitude)
     const right=up.cross(away).normalize()
-    thrust.setLength(Math.min(power,light)).applyMatrix3(new T.Matrix3().setFromMatrix4(
+    thrust.setLength(magnitude).applyMatrix3(new T.Matrix3().setFromMatrix4(
       new T.Matrix4().makeBasis(right,away.clone().cross(right),away)))
-  }else thrust.setLength(Math.min(power,light)).applyQuaternion(g.attitude)
+  }else if(thrust.lengthSq())thrust.setLength(magnitude).applyQuaternion(g.attitude)
   const oldPhase=f.phase,anchor=f.anchor
   const stopping=f.stopping
   const destination=f.trip?.destination
@@ -1302,6 +1323,11 @@ function frame(now:number){
   settings.impact=impact?.sample
   g.cabin.update(settings,now,g.attitude)
   const planning=nav?.isOpen()??false
+  touchControls.update(
+    handheld.matches&&started&&!f.trip&&!impact&&!settings.hidden&&!planning&&!dialog.isOpen()&&
+      !controls.menu.open&&!g.beacon.menu.open&&!portal.locked&&!g.cut.active,
+    settings.setting,manualSpeeds.indexOf(settings.setting),manualSpeeds.length
+  )
   controls.inviteImpact(f.t<inviteUntil&&!settings.hidden&&!portal.active&&canWatch(f))
   const engines=driveState(f,driveInput,keys.boost,settings.setting,seat.load)
   readout(f,engines,now,!impact&&!v.inside&&!g.cut.active&&!settings.hidden&&!planning&&!dialog.isOpen()&&

@@ -165,8 +165,9 @@ try{
         assert.deepEqual((await saved()).flight.anchor,anchor)
         result.visits.push(id)
       }
-      await tap(menu)
-      await tap('#orbit-menu-worlds')
+      await browse()
+      await tap(row('wormhole'))
+      await p.locator('#wormhole-chart').waitFor({state:'visible',timeout:15000})
       await closeMap()
       assert.deepEqual(result.errors,[])
       result.passed=true

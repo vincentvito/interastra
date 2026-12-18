@@ -11,16 +11,15 @@ interface Controls {
   release:()=>void
   switchView:()=>void
   exterior:()=>void
-  worlds:()=>void
   experiences?:{
     orbit:()=>string|undefined
-    available:(id:string)=>boolean
+    available:(item:Experience)=>boolean
     impactReady:()=>boolean
     choose:(item:Experience)=>void
   }
 }
 
-export function orbitMenu({release,switchView,exterior,worlds,experiences:activities}:Controls){
+export function orbitMenu({release,switchView,exterior,experiences:activities}:Controls){
   document.body.classList.add('orbit-home')
   const tools=document.createElement('div')
   tools.id='flight-tools'
@@ -48,7 +47,6 @@ export function orbitMenu({release,switchView,exterior,worlds,experiences:activi
     <button type="button" id="orbit-menu-close" aria-label="Close menu">×</button>
     <nav aria-label="Destinations">
       <button type="button" id="orbit-menu-flight" aria-current="page">FLIGHT</button>
-      <button type="button" id="orbit-menu-worlds">WORLDS</button>
       <button type="button" id="orbit-menu-experiences" aria-controls="experiences">EXPERIENCES</button>
       <a href="/creator/">CREATOR</a>
       <button type="button" id="orbit-menu-donate" aria-controls="donate">${heart}<span class="donate-label"><span>SUPPORT</span><small>Free &amp; ad-free</small></span></button>
@@ -96,7 +94,7 @@ export function orbitMenu({release,switchView,exterior,worlds,experiences:activi
   const rows=activities?experiences.map((item:Experience)=>{
     const row=document.createElement('button')
     row.type='button'
-    row.dataset.id=item.body
+    if(item.body)row.dataset.id=item.body
     row.dataset.experience=item.key
     row.innerHTML=`
       <svg class="place" viewBox="0 0 56 56" aria-hidden="true">${item.icon}</svg>
@@ -114,9 +112,9 @@ export function orbitMenu({release,switchView,exterior,worlds,experiences:activi
     if(list.hidden||!activities)return
     const orbit=activities.orbit()
     for(const {item,row,action} of rows){
-      row.hidden=!activities.available(item.body)
-      const localAction=(item.key==='impact'?activities.impactReady():orbit===item.body)?item.here:undefined
-      action.textContent=localAction??'Open map'
+      row.hidden=!activities.available(item)
+      const localAction=(item.key==='impact'?activities.impactReady():!!item.body&&orbit===item.body)?item.here:undefined
+      action.textContent=localAction??item.action??'Open map'
       action.classList.toggle('local',!!localAction)
     }
   }
@@ -208,10 +206,6 @@ export function orbitMenu({release,switchView,exterior,worlds,experiences:activi
     menu.close()
     exterior()
   }
-  menu.querySelector<HTMLButtonElement>('#orbit-menu-worlds')!.onclick=()=>{
-    menu.close()
-    worlds()
-  }
   menu.onclick=event=>{if(event.target===menu)menu.close()}
   function openDonate(){
     release()
@@ -235,12 +229,12 @@ export function orbitMenu({release,switchView,exterior,worlds,experiences:activi
     },
     openImpact(){
       const selected=rows.find(({item})=>item.key==='impact')
-      if(!selected||!activities?.available(selected.item.body))return
+      if(!selected||!activities?.available(selected.item))return
       if(!menu.open)trigger.click()
       showExperiences(true)
       selected.row.focus()
     },
-    localGames(solar:boolean){browse.hidden=!activities||!solar},
+    localGames(_solar:boolean){browse.hidden=!activities;refreshExperiences()},
     update(started:boolean,inside:boolean){
       camera.hidden=!started
       label.textContent=inside?'Exterior':'Cockpit'

@@ -1018,7 +1018,11 @@ export function navigation(f:Flight,textures:T.Texture[],onClose:(engaged:boolea
       position(labelList[i],place.x,place.y)
     }
   }
-  return {open,close,draw,keyboard,isOpen,unbind:()=>unbind(scene),dispose(keepRenderer=false){
+  function openWormholes(){
+    open()
+    linksPage?.open(false)
+  }
+  return {open,openWormholes,close,draw,keyboard,isOpen,unbind:()=>unbind(scene),dispose(keepRenderer=false){
     clearTimeout(dismissTimer)
     linksPage?.hide()
     compact.removeEventListener('change',layoutMode)

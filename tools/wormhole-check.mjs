@@ -306,8 +306,11 @@ async function touchFlight(){
     await p.setViewportSize({width,height})
     await pause(450)
     await click('#orbit-menu-trigger')
-    await click('#orbit-menu-worlds')
+    await click('#orbit-menu-experiences')
+    await click('[data-experience="wormhole"]')
     await waitVisible('#chart.expanded')
+    await waitVisible('#wormhole-chart')
+    await click('#system')
     await pause(300)
     const bounds=await p.evaluate(()=>{
       const root=document.querySelector('#chart .glass header')

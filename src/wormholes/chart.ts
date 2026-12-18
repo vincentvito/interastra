@@ -230,9 +230,9 @@ export function wormholeChart(chart:HTMLElement,links:Links,renderer:WebGLRender
     tab.classList.remove('active')
     tab.setAttribute('aria-expanded','false')
   }
-  tab.onclick=()=>{
+  function open(playSound=true){
     if(!root.hidden)return
-    sound()
+    if(playSound)sound()
     const instance=++visit
     root.hidden=false
     chart.classList.add('linking')
@@ -262,6 +262,7 @@ export function wormholeChart(chart:HTMLElement,links:Links,renderer:WebGLRender
       warning.hidden=false;warning.textContent='Installed worlds unavailable. Check browser storage.'
     })
   }
+  tab.onclick=()=>open(true)
   picture.onerror=()=>{picture.hidden=true}
   picker.onchange=()=>{sound();void select(rows[Number(picker.value)])}
   body.onchange=()=>{sound();showObject()}
@@ -301,8 +302,8 @@ export function wormholeChart(chart:HTMLElement,links:Links,renderer:WebGLRender
       info.textContent=problem(e)
     }
   }
-  return {hide,isOpen:()=>!root.hidden,find(){
-    if(root.hidden)tab.click()
+  return {open,hide,isOpen:()=>!root.hidden,find(){
+    if(root.hidden)open(true)
     if(!busy)search.focus()
   },refresh(now:number){
     if(!destination||busy||failed||now-lastCheck<500)return
